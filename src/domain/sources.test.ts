@@ -9,6 +9,7 @@ const memo: AudioSource = {
   sampleRate: 48_000,
   lengthFrames: sampleFrame(48_000 * 125),
   mimeType: "audio/mp4",
+  label: "voice memo",
   createdAt: 0,
 };
 

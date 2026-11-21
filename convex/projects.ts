@@ -1,9 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import { db, type ProjectId } from "../src/domain/ids";
 import type { LyricVersion } from "../src/domain/lyrics";
+import type { Mix } from "../src/domain/mix";
 import { mutation, query } from "./_generated/server";
 import { findProject, loadProject, mintId, toJob } from "./model";
-import { type Mix, vLyricVersion, vProjectId } from "./validators";
+import { vLyricVersion, vProjectId } from "./validators";
 
 const EMPTY_MIX: Mix = { backingId: null, backingGainDb: db(0), takes: [], limiter: true };
 

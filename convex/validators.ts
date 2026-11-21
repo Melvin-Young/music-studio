@@ -11,6 +11,7 @@ import type {
   TakeId,
   Tick,
 } from "../src/domain/ids";
+import type { Mix, Take } from "../src/domain/mix";
 
 export const vProjectId = v.string() as VString<ProjectId>;
 export const vSourceId = v.string() as VString<SourceId>;
@@ -66,7 +67,6 @@ export const vLyricVersion = v.object({
   createdAt: v.number(),
 });
 
-/** Mirrors the plan's Take/Mix; src/domain/mix.ts is the type of record once merged. */
 export const vTake = v.object({
   id: vTakeId,
   sourceId: vSourceId,
@@ -76,7 +76,6 @@ export const vTake = v.object({
   gainDb: vDb,
   muted: v.boolean(),
 });
-export type Take = Infer<typeof vTake>;
 
 export const vMix = v.object({
   backingId: v.union(vBackingId, v.null()),
@@ -84,7 +83,12 @@ export const vMix = v.object({
   takes: v.array(vTake),
   limiter: v.boolean(),
 });
-export type Mix = Infer<typeof vMix>;
+
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const takeMatchesDomain: Same<Infer<typeof vTake>, Take> = true;
+const mixMatchesDomain: Same<Infer<typeof vMix>, Mix> = true;
+void takeMatchesDomain;
+void mixMatchesDomain;
 
 const sourceFields = { id: vSourceId, projectId: vProjectId, createdAt: v.number() };
 

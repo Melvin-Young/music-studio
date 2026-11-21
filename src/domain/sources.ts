@@ -14,6 +14,8 @@ export interface AudioSource {
   sampleRate: number;
   lengthFrames: SampleFrame;
   mimeType: string;
+  /** What the author sees, e.g. "voice memo" or the imported file name. */
+  label: string;
   createdAt: number;
 }
 
@@ -59,8 +61,8 @@ export function describeSourceRef(ref: SourceRef, source: Source): string {
   switch (source.kind) {
     case "audio":
       return range && "start" in range
-        ? `voice memo ${formatClock(range.start, source.sampleRate)}-${formatClock(range.end, source.sampleRate)}`
-        : "voice memo";
+        ? `${source.label} ${formatClock(range.start, source.sampleRate)}-${formatClock(range.end, source.sampleRate)}`
+        : source.label;
     case "text": {
       const quoted =
         range && "startChar" in range

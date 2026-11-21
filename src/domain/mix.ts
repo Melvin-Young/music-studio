@@ -16,6 +16,6 @@ export interface Take {
 export interface Mix {
   backingId: BackingId | null;
   backingGainDb: Db;
-  takes: readonly Take[];
+  takes: Take[];
   limiter: boolean;
 }

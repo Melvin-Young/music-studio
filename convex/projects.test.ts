@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { db, type LineId, type SourceId, sampleFrame, type TakeId, tick } from "../src/domain/ids";
 import { commit, headVersion } from "../src/domain/lyrics";
+import type { Take } from "../src/domain/mix";
 import { api } from "./_generated/api";
 import * as sourceFunctions from "./sources";
 import {
@@ -11,7 +12,6 @@ import {
   createProject,
   newBackend,
 } from "./test.setup";
-import type { Take } from "./validators";
 
 afterEach(() => {
   vi.useRealTimers();

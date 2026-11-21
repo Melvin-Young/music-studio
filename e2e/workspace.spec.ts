@@ -1,23 +1,30 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { BACKINGS } from "../src/audio/backings/catalog.ts";
-import { barSeconds } from "../src/audio/backings/render.ts";
-import { decodeWav, encodeWav } from "../src/audio/wav.ts";
+import { BACKING_SAMPLE_RATE, barSeconds, renderBacking } from "../src/audio/backings/render.ts";
+import type { BackingSpec } from "../src/audio/backings/spec.ts";
+import { mixdown } from "../src/audio/mixdown.ts";
+import { peakAbs } from "../src/audio/pcm.ts";
+import { decodeWav } from "../src/audio/wav.ts";
+import { db, dbToGain } from "../src/domain/ids.ts";
+import { openInNewBrowser, saved, shot, startSong, TONE, toneWav } from "./support.ts";
 
-const SHOTS_DIR = process.env.DARTFISH_SHOTS;
-
-async function shot(page: Page, name: string) {
-  if (SHOTS_DIR) await page.screenshot({ path: `${SHOTS_DIR}/${name}.png` });
+function raise(message: string): never {
+  throw new Error(message);
 }
 
-/** Two seconds of a 440 Hz tone at 44.1 kHz, as a phone might export a voice memo. */
-function toneWav(): Buffer {
-  const sampleRate = 44_100;
-  const samples = new Float32Array(sampleRate * 2);
-  for (let i = 0; i < samples.length; i++)
-    samples[i] = 0.4 * Math.sin((2 * Math.PI * 440 * i) / sampleRate);
-  return Buffer.from(encodeWav({ sampleRate, channels: [samples] }, { bitDepth: 16 }));
-}
+const backing: BackingSpec = BACKINGS[0] ?? raise("empty backing catalog");
+
+const LYRICS = [
+  "The city lights are calling me",
+  "I don't sleep until the morning",
+  "Mi corazón is on the radio",
+  "And every song is free",
+];
+const TAKE_GAIN_DB = db(-6);
+const TAKE_START_SECONDS = (2 * 60) / backing.bpm;
+const DIRECTION = "melodic dubstep, female vocal";
+const UNCONFIGURED = "Song generation isn't connected yet. Your lyrics and mix are unaffected.";
 
 const sheet = (page: Page) => page.getByRole("list", { name: "Lyrics" });
 const line = (page: Page, n: number) =>
@@ -25,50 +32,117 @@ const line = (page: Page, n: number) =>
     .locator(":scope > li")
     .nth(n - 1);
 
-test("a song survives a full writing session and a reload", async ({ page }) => {
-  test.setTimeout(120_000);
+/** The innermost element under `scope` that contains every one of `parts` (page-rooted locators). */
+const around = (scope: Page | Locator, ...parts: Locator[]) =>
+  parts.reduce((all, part) => all.filter({ has: part }), scope.locator("div, section")).last();
+
+/** Amplitude of the `hz` component of `signal[from, to)`: correlation with a quadrature pair. */
+function toneAmplitude(signal: Float32Array, hz: number, from: number, to: number): number {
+  let re = 0;
+  let im = 0;
+  for (let n = from; n < to; n++) {
+    const phase = (2 * Math.PI * hz * n) / BACKING_SAMPLE_RATE;
+    const s = signal[n] ?? 0;
+    re += s * Math.cos(phase);
+    im += s * Math.sin(phase);
+  }
+  return (2 / (to - from)) * Math.hypot(re, im);
+}
+
+let backingOnly: Float32Array | undefined;
+
+/**
+ * Backings render deterministically, so the test renders the same backing through the same
+ * mixdown without the take. Subtracting it from the export leaves only what the take added,
+ * which keeps the backing's own 440 Hz notes (it plays A4) out of the measurement. The tone
+ * is then measured by correlation in 50 ms windows on both sides of where the take should
+ * start and end: a take a sixteenth early or late lands on the wrong side of a boundary.
+ */
+async function expectExportedMix(download: { path(): Promise<string> }) {
+  const bytes = new Uint8Array(await readFile(await download.path()));
+  expect(new TextDecoder().decode(bytes.subarray(0, 4)), "RIFF header").toBe("RIFF");
+  expect(new TextDecoder().decode(bytes.subarray(8, 12)), "WAVE format").toBe("WAVE");
+  const wav = decodeWav(bytes);
+  const left = wav.channels[0] ?? new Float32Array();
+  expect(wav.sampleRate).toBe(44_100);
+  const seconds = left.length / wav.sampleRate;
+  const backingSeconds = backing.bars * barSeconds(backing);
+  expect(Math.abs(seconds - backingSeconds) / backingSeconds).toBeLessThan(0.01);
+  expect(peakAbs(wav), "non-silent").toBeGreaterThan(0.01);
+
+  backingOnly ??= mixdown({
+    backing: renderBacking(backing),
+    backingSpec: backing,
+    backingGainDb: db(0),
+    takes: [],
+    limiter: true,
+    sampleRate: BACKING_SAMPLE_RATE,
+  }).channels[0];
+  if (!backingOnly) throw new Error("backing render has no channels");
+  expect(left.length).toBe(backingOnly.length);
+  const added = left.map((s, i) => s - (backingOnly?.[i] ?? 0));
+
+  const expected = TONE.amplitude * dbToGain(TAKE_GAIN_DB);
+  const start = Math.round(TAKE_START_SECONDS * BACKING_SAMPLE_RATE);
+  const end = start + TONE.seconds * BACKING_SAMPLE_RATE;
+  const edge = Math.round(0.05 * BACKING_SAMPLE_RATE);
+  const tone = (from: number, to: number) => toneAmplitude(added, TONE.hz, from, to) / expected;
+  expect(tone(start, end), "tone over the whole take, relative to its level").toBeCloseTo(1, 1);
+  expect(tone(start - edge, start), "tone just before the take starts").toBeLessThan(0.05);
+  expect(tone(start, start + edge), "tone just after the take starts").toBeGreaterThan(0.8);
+  expect(tone(end - edge, end), "tone just before the take ends").toBeGreaterThan(0.8);
+  expect(tone(end, end + edge), "tone just after the take ends").toBeLessThan(0.05);
+}
+
+async function exportWav(page: Page, title: string) {
+  await page.getByRole("tab", { name: "Mix" }).click();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export WAV" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe(`${title}.wav`);
+  await expect(page.getByText(/Exported \d+:\d\d of audio/)).toBeVisible();
+  return download;
+}
+
+test("a song survives a full writing session and opens again from Convex", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  const title = `Night drive ${Date.now()}`;
   await page.goto("/");
-
-  await page.getByRole("button", { name: "Your songs" }).click();
-  await page.getByRole("button", { name: "New song" }).click();
-  await expect(page.getByRole("button", { name: /Song title: Untitled song/ })).toBeVisible();
+  await startSong(page, title);
 
   await page.getByRole("button", { name: "Write a line…" }).click();
-  const lyrics = [
-    "The city lights are calling me",
-    "I drive until the morning",
-    "Your name is on the radio",
-    "And every song is free",
-  ];
-  for (const [i, text] of lyrics.entries()) {
+  for (const [i, text] of LYRICS.entries()) {
     await page.getByRole("textbox", { name: `Line ${i + 1}` }).pressSequentially(text);
-    if (i < lyrics.length - 1) await page.keyboard.press("Enter");
+    if (i < LYRICS.length - 1) await page.keyboard.press("Enter");
   }
   await page.getByRole("button", { name: "Lock line 2" }).click();
   await expect(page.getByRole("button", { name: "Lock line 2" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit line 1" })).toBeAttached();
+  await expect(page.getByRole("button", { name: "Edit line 2" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Line 2" })).toHaveCount(0);
+  await expect(saved(page)).toBeVisible();
   await shot(page, "lyrics");
 
   await line(page, 1).getByRole("button", { name: "city", exact: true }).click();
   const assist = page.getByRole("region", { name: "Assist for city" });
   await expect(assist.getByText(/syllables/)).toBeVisible({ timeout: 20_000 });
-  const rhyme = assist.locator(".chip").first();
+  const perfect = around(assist, page.getByRole("heading", { name: "Perfect", exact: true }));
+  const rhyme = perfect.getByRole("button").first();
   const rhymeWord = (await rhyme.textContent()) ?? "";
   await rhyme.click();
   await shot(page, "assist");
-  await assist.getByRole("heading", { name: "Ways to sing it" }).scrollIntoViewIfNeeded();
-  await expect(assist.getByRole("img", { name: /delivery over/ }).first()).toBeVisible();
-  await shot(page, "assist-deliveries");
   await assist.getByRole("button", { name: `Replace city with ${rhymeWord}` }).click();
   await expect(line(page, 1)).toContainText(`The ${rhymeWord} lights`);
-
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(line(page, 1)).toContainText("The city lights are calling me");
+  await expect(line(page, 1)).toContainText(LYRICS[0] ?? "");
 
   await page.getByRole("button", { name: "Record", exact: true }).first().click();
   await expect(page.getByRole("button", { name: /Stop \d:\d\d/ })).toBeVisible();
@@ -78,66 +152,84 @@ test("a song survives a full writing session and a reload", async ({ page }) => 
 
   await page
     .getByLabel("Import audio file")
-    .setInputFiles({ name: "hum.wav", mimeType: "audio/wav", buffer: toneWav() });
-  await expect(page.getByText("hum.wav", { exact: true })).toBeVisible();
+    .setInputFiles({ name: "take.wav", mimeType: "audio/wav", buffer: toneWav() });
+  await expect(page.getByText("take.wav", { exact: true })).toBeVisible();
   await shot(page, "sources");
 
-  const backing = BACKINGS[0];
-  if (!backing) throw new Error("empty backing catalog");
   await page.getByRole("tab", { name: "Sounds" }).click();
+  const audition = page.getByRole("button", { name: `Audition ${backing.title}`, exact: false });
+  await audition.click();
+  await expect(audition).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(`Audition: ${backing.title}`)).toBeVisible();
   await page.getByRole("button", { name: `Use this backing: ${backing.title}` }).click();
   await expect(page.getByText("In use")).toBeVisible();
-  await page.getByRole("button", { name: `Audition ${backing.title}`, exact: false }).click();
-  await expect(page.getByText(`Audition: ${backing.title}`)).toBeVisible();
   await shot(page, "sounds");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
 
   await page.getByRole("tab", { name: "Sources" }).click();
-  const hum = page.locator(".card").filter({ hasText: "hum.wav" });
-  await hum.getByRole("button", { name: "Keep this performance" }).click();
-  const take = page.getByRole("region", { name: "Take: hum.wav" });
+  await around(
+    page,
+    page.getByRole("button", { name: "Play take.wav" }),
+    page.getByRole("button", { name: "Keep this performance" }),
+  )
+    .getByRole("button", { name: "Keep this performance" })
+    .click();
+  const take = page.getByRole("region", { name: "Take: take.wav" });
   await expect(take).toContainText("1.1");
   await take.getByRole("button", { name: "+1 beat" }).click();
-  await take.getByRole("button", { name: "+1/16" }).click();
-  await expect(take.locator(".position")).toContainText("1.2.2");
+  await take.getByRole("button", { name: "+1 beat" }).click();
+  await expect(take).toContainText("Starts at bar.beat 1.3");
+  await take.getByRole("slider", { name: "take.wav level" }).fill(String(TAKE_GAIN_DB));
+  await expect(take).toContainText("-6 dB");
   await shot(page, "mix");
 
-  const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export WAV" }).click();
-  const download = await downloading;
-  expect(download.suggestedFilename()).toBe("Untitled song.wav");
-  const wav = decodeWav(new Uint8Array(await readFile((await download.path()) ?? "")));
-  const seconds = (wav.channels[0]?.length ?? 0) / wav.sampleRate;
-  expect(wav.sampleRate).toBe(44_100);
-  expect(Math.abs(seconds - backing.bars * barSeconds(backing)) / seconds).toBeLessThan(0.01);
-  expect(wav.channels[0]?.some((s) => Math.abs(s) > 0.01)).toBe(true);
-  await expect(page.getByText(/Exported \d+:\d\d of audio/)).toBeVisible();
+  await expectExportedMix(await exportWav(page, title));
 
   await page.getByRole("tab", { name: "Sing" }).click();
+  await page.getByLabel("Direction: genre, mood, voice").fill(DIRECTION);
   await page.getByRole("button", { name: "Generate a sung demo from these lyrics" }).click();
-  await expect(
-    page.getByText("Song generation isn't connected yet. Your lyrics and mix are unaffected."),
-  ).toBeVisible();
+  const job = page.getByRole("region", { name: "Demo request: Didn't finish" });
+  await expect(job).toContainText(UNCONFIGURED, { timeout: 10_000 });
+  await expect(job).toContainText("Current lyrics");
+  await expect(job).toContainText(`Direction: ${DIRECTION}`);
   await shot(page, "sing-failed");
 
   await page.getByRole("tab", { name: "Mix" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(saved(page)).toBeVisible();
   await page.reload();
-
   await expect(page.getByRole("tab", { name: "Mix" })).toHaveAttribute("aria-selected", "true");
-  await expect(
-    page.getByRole("region", { name: "Take: hum.wav" }).locator(".position"),
-  ).toContainText("1.2.2");
-  await expect(page.getByText(backing.title).first()).toBeVisible();
-  await page.getByRole("tab", { name: "Lyrics" }).click();
-  for (const [i, text] of lyrics.entries()) await expect(line(page, i + 1)).toContainText(text);
-  await expect(page.getByRole("button", { name: "Lock line 2" })).toHaveAttribute(
+  expect(errors).toEqual([]);
+
+  const fresh = await openInNewBrowser(browser, title);
+  fresh.on("pageerror", (error) => errors.push(error.message));
+  await fresh.getByRole("tab", { name: "Lyrics" }).click();
+  await expect(sheet(fresh).locator(":scope > li")).toHaveCount(LYRICS.length);
+  for (const [i, text] of LYRICS.entries()) await expect(line(fresh, i + 1)).toContainText(text);
+  await expect(fresh.getByRole("button", { name: "Lock line 2" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await page.getByRole("tab", { name: "Sources" }).click();
-  await expect(page.locator(".card")).toHaveCount(2);
-  await page.getByRole("tab", { name: "Sing" }).click();
-  await expect(page.getByText("Didn't finish")).toBeVisible();
+  await expect(fresh.getByRole("button", { name: "Edit line 2" })).toHaveCount(0);
+
+  await fresh.getByRole("tab", { name: "Sounds" }).click();
+  await expect(
+    around(fresh, fresh.getByRole("button", { name: `Audition ${backing.title}`, exact: false })),
+  ).toContainText("In use");
+
+  await fresh.getByRole("tab", { name: "Sources" }).click();
+  await expect(fresh.getByRole("button", { name: "Play take.wav" })).toBeVisible();
+  await expect(fresh.getByRole("button", { name: /^Play Voice memo/ })).toBeVisible();
+
+  await fresh.getByRole("tab", { name: "Mix" }).click();
+  const restoredTake = fresh.getByRole("region", { name: "Take: take.wav" });
+  await expect(restoredTake).toContainText("Starts at bar.beat 1.3");
+  await expect(restoredTake).toContainText("-6 dB");
+  await expectExportedMix(await exportWav(fresh, title));
+
+  await fresh.getByRole("tab", { name: "Sing" }).click();
+  const restoredJob = fresh.getByRole("region", { name: "Demo request: Didn't finish" });
+  await expect(restoredJob).toContainText(UNCONFIGURED);
+  await expect(restoredJob).toContainText("Current lyrics");
+  await fresh.context().close();
   expect(errors).toEqual([]);
 });

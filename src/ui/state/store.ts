@@ -1,6 +1,7 @@
 import type { LineId } from "../../domain/ids.ts";
 import type { EditError } from "../../domain/lyrics.ts";
 import type { HeadResult, ProjectRepository, ProjectWorkspace } from "../data/repository.ts";
+import { newId as mintId } from "../newId.ts";
 import {
   type Env,
   initialState,
@@ -47,7 +48,7 @@ export function createWorkspaceStore(
   options: StoreOptions = {},
 ): WorkspaceStore {
   const now = options.now ?? Date.now;
-  const newId = options.newId ?? (() => crypto.randomUUID());
+  const newId = options.newId ?? mintId;
   const retryMs = options.retryMs ?? 1000;
   const maxRetryMs = options.maxRetryMs ?? 15_000;
   const env = (): Env => ({ now: now(), newId });

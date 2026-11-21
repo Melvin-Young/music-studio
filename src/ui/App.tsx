@@ -2,11 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { LineId, LyricVersionId, ProjectId } from "../domain/ids.ts";
 import { createHistory, fromText, headVersion } from "../domain/lyrics.ts";
 import type { ProjectRepository } from "./data/repository.ts";
+import { newId } from "./newId.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./state/store.ts";
 import { lastProjectId, readView, rememberProject } from "./viewMemory.ts";
 import { Workspace } from "./Workspace.tsx";
-
-const newId = () => crypto.randomUUID();
 
 /** Creates an empty song whose lyric history starts with one blank line. */
 export async function createSong(repo: ProjectRepository): Promise<ProjectId> {

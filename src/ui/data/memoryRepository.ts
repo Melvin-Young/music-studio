@@ -17,7 +17,7 @@ import type {
   WorkspaceSource,
 } from "./repository.ts";
 
-/** Where the memory repository keeps its document and recordings between page loads. */
+/** Where the in-process repository keeps its document and recordings; tests reopen it to simulate a reload. */
 export interface KeyValueStore {
   get(key: string): Promise<unknown>;
   set(key: string, value: unknown): Promise<void>;
@@ -49,34 +49,6 @@ export function mapStore(): KeyValueStore {
     get: async (key) => entries.get(key),
     set: async (key, value) => {
       entries.set(key, value);
-    },
-  };
-}
-
-export function indexedDbStore(name: string): KeyValueStore {
-  const STORE = "kv";
-  // lib is ES2023, so Promise.withResolvers is not available.
-  const opened = new Promise<IDBDatabase>((resolve, reject) => {
-    const open = indexedDB.open(name, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore(STORE);
-    open.onsuccess = () => resolve(open.result);
-    open.onerror = () => reject(open.error);
-  });
-  const run = async <T>(
-    mode: IDBTransactionMode,
-    op: (store: IDBObjectStore) => IDBRequest<T>,
-  ): Promise<T> => {
-    const database = await opened;
-    return new Promise<T>((resolve, reject) => {
-      const request = op(database.transaction(STORE, mode).objectStore(STORE));
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-  };
-  return {
-    get: (key) => run("readonly", (store) => store.get(key)),
-    set: async (key, value) => {
-      await run("readwrite", (store) => store.put(value, key));
     },
   };
 }

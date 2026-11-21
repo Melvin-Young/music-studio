@@ -7,7 +7,8 @@ import type { AudioSource, TextSource } from "../../domain/sources.ts";
 /**
  * The workspace's whole view of persistence. Each method maps 1:1 onto a Convex function
  * (projects.list/create/rename/get, lyrics.commit/setHead, sources.addText, sources.addAudio
- * after an upload, mix.update, jobs.submit/cancel); `memoryRepository.ts` is the local stand-in.
+ * after an upload, mix.update, jobs.submit/cancel); `convexRepository.ts` implements it, and
+ * `memoryRepository.ts` is the in-process fake the store tests run against.
  */
 export interface ProjectRepository {
   listProjects(): Promise<ProjectSummary[]>;

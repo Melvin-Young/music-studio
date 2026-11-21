@@ -1,16 +1,21 @@
 import type { SourceId, TakeId } from "../src/domain/ids";
+import { checkMixValues, type MixValueError } from "../src/domain/mix";
 import { err, ok, type Result } from "../src/domain/result";
 import { mutation } from "./_generated/server";
 import { loadProject } from "./model";
 import { vMix, vProjectId } from "./validators";
 
-export type MixError = { kind: "invalid-take-source"; takeId: TakeId; sourceId: SourceId };
+export type MixError =
+  | { kind: "invalid-take-source"; takeId: TakeId; sourceId: SourceId }
+  | MixValueError;
 
 /** Replaces the project's mix; every take must place an audio source of this project. */
 export const update = mutation({
   args: { projectId: vProjectId, mix: vMix },
   handler: async (ctx, { projectId, mix }): Promise<Result<null, MixError>> => {
     const project = await loadProject(ctx, projectId);
+    const valueError = checkMixValues(mix);
+    if (valueError !== null) return err(valueError);
     for (const take of mix.takes) {
       const source = await ctx.db
         .query("sources")

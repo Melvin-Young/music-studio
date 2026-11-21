@@ -125,6 +125,38 @@ describe("lyric history", () => {
     expect(loaded.project.headLyricVersionId).toBe(project.history.headId);
   });
 
+  test("replacesHeadId on a non-typing head is refused and the head survives", async () => {
+    const t = newBackend();
+    let project = await createProject(t, "one");
+    const line = firstLine(project);
+    project = await commitCommand(
+      t,
+      project,
+      { kind: "setLocked", lineId: line, locked: true },
+      10_000,
+    );
+    const lockedHead = headVersion(project.history);
+    const next = commit(
+      project.history,
+      { kind: "setLocked", lineId: line, locked: false },
+      10_100,
+      clientIds,
+    );
+    if (!next.ok) throw new Error("edit rejected");
+
+    const result = await t.mutation(api.lyrics.commit, {
+      projectId: project.projectId,
+      expectedHeadId: lockedHead.id,
+      version: { ...headVersion(next.value), parentId: lockedHead.parentId },
+      replacesHeadId: lockedHead.id,
+    });
+
+    expect(result).toEqual({ ok: false, error: { kind: "not-coalescible" } });
+    const loaded = await load(t, project);
+    expect(loaded.lyricVersions.map((version) => version.id)).toContain(lockedHead.id);
+    expect(loaded.project.headLyricVersionId).toBe(lockedHead.id);
+  });
+
   test("a version a job was submitted against survives typing coalescing", async () => {
     vi.useFakeTimers();
     const t = newBackend();
@@ -265,6 +297,19 @@ describe("mix", () => {
       expect(await update([takeOf(rejected)])).toEqual({
         ok: false,
         error: { kind: "invalid-take-source", takeId: "take-1", sourceId: rejected },
+      });
+    }
+    expect((await load(t, project)).project.mix).toEqual(mix);
+
+    for (const [field, value] of [
+      ["startTick", Number.NaN],
+      ["trimStart", -1],
+      ["trimEnd", 0],
+      ["gainDb", 400],
+    ] as const) {
+      expect(await update([{ ...takeOf(own), [field]: value }])).toEqual({
+        ok: false,
+        error: { kind: "invalid-take-value", takeId: "take-1", field },
       });
     }
     expect((await load(t, project)).project.mix).toEqual(mix);

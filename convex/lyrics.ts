@@ -9,14 +9,16 @@ type HeadConflict = { kind: "head-conflict"; currentHeadId: LyricVersionId };
 export type CommitError =
   | HeadConflict
   | { kind: "parent-mismatch"; expectedParentId: LyricVersionId | null }
-  | { kind: "version-exists" };
+  | { kind: "version-exists" }
+  | { kind: "not-coalescible" };
 export type SetHeadError = HeadConflict | { kind: "version-not-found"; versionId: LyricVersionId };
 type HeadMoved = { headId: LyricVersionId };
 
 /**
  * Appends a client-built version and moves head to it, but only if head is still
- * `expectedHeadId`. With `replacesHeadId` (typing coalesced into the head), the old head
- * is deleted unless a child version or a job still points at it.
+ * `expectedHeadId`. With `replacesHeadId`, the new version must continue the head's typing
+ * on the same line (the only edit the domain coalesces); the old head is then deleted
+ * unless a child version or a job still points at it.
  */
 export const commit = mutation({
   args: {
@@ -36,6 +38,16 @@ export const commit = mutation({
     const head = await findLyricVersion(ctx, projectId, expectedHeadId);
     if (head === null) throw new Error(`project ${projectId} head ${expectedHeadId} is missing`);
     const coalescing = replacesHeadId === head.id;
+    if (
+      coalescing &&
+      !(
+        head.reason.kind === "typing" &&
+        version.reason.kind === "typing" &&
+        head.reason.lineId === version.reason.lineId
+      )
+    ) {
+      return err({ kind: "not-coalescible" });
+    }
     const expectedParentId = coalescing ? head.parentId : head.id;
     if (version.parentId !== expectedParentId) {
       return err({ kind: "parent-mismatch", expectedParentId });

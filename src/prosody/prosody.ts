@@ -8,6 +8,7 @@ import type {
   Prosody,
   StressMark,
   WordAnalysis,
+  WordRank,
 } from "./types.ts";
 
 /** Whitespace, hyphens, en and em dashes, and slashes all separate sung words. */
@@ -44,9 +45,11 @@ function syllableRange(analysis: WordAnalysis): { min: number; max: number } {
 
 /**
  * The prosody engine over a CMUdict-shaped dictionary. Word and line analysis read the dictionary
- * directly; the rhyme indexes are built on the first `rhymes` call and reused after.
+ * directly; the rhyme indexes are built on the first `rhymes` call and reused after. `wordRank`
+ * orders rhymes of equal phonetic quality by how common they are; without it they fall back to
+ * word-family size.
  */
-export function createProsody(dict: CmuDict): Prosody {
+export function createProsody(dict: CmuDict, wordRank: WordRank = new Map()): Prosody {
   let rhymeIndex: RhymeIndex | undefined;
 
   const analyzeLine = (text: string): LineAnalysis => {
@@ -70,7 +73,7 @@ export function createProsody(dict: CmuDict): Prosody {
     rhymes(word, opts) {
       const analysis = analyzeWord(dict, word);
       if (analysis.kind === "unknown") return analysis;
-      rhymeIndex ??= buildRhymeIndex(dict);
+      rhymeIndex ??= buildRhymeIndex(dict, wordRank);
       const groups = findRhymes(rhymeIndex, analysis.word, analysis.pronunciations, opts);
       return { kind: "known", word: analysis.word, groups };
     },

@@ -1,13 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadCmuDict } from "./load.ts";
-import { createProsody } from "./prosody.ts";
+import { loadProsody } from "./load.ts";
 import { expectPlayable } from "./testing.ts";
 import type { Prosody, RhymeKind } from "./types.ts";
 
 let prosody: Prosody;
 
 beforeAll(async () => {
-  prosody = createProsody(await loadCmuDict());
+  prosody = await loadProsody();
 }, 30_000);
 
 function group(word: string, kind: RhymeKind): string[] {
@@ -43,6 +42,23 @@ describe("prosody over the real CMUdict", () => {
 
   it("slant-rhymes heart with hard and card", () => {
     expect(group("heart", "slant")).toEqual(expect.arrayContaining(["hard", "card"]));
+  });
+
+  it.each([
+    ["city", 5, ["pretty", "pity"]],
+    ["heart", 5, ["part", "start"]],
+    ["love", 3, ["above", "of"]],
+    ["fire", 5, ["higher"]],
+  ])("puts everyday perfect rhymes for %s in its top %i", (word, top, expected) => {
+    expect(group(word, "perfect").slice(0, top)).toEqual(expect.arrayContaining(expected));
+  });
+
+  it("still offers rare perfect rhymes, after the common ones", () => {
+    const result = prosody.rhymes("city", { limit: 1000 });
+    if (result.kind !== "known") throw new Error("expected city in CMUdict");
+    const city = result.groups.perfect.map((c) => c.word);
+    expect(city).toEqual(expect.arrayContaining(["whitty", "litty", "chitty"]));
+    expect(city.indexOf("gritty")).toBeLessThan(city.indexOf("whitty"));
   });
 
   it("finds escalator as a multisyllabic rhyme for elevator", () => {

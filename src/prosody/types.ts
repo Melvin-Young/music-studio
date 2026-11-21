@@ -6,6 +6,12 @@ import type { Tick } from "../domain/ids.ts";
  */
 export type CmuDict = Readonly<Record<string, string>>;
 
+/**
+ * Each word's position in a corpus frequency list, 0 for the most common. A word the list leaves
+ * out has no rank, which is normal for names, slang, and rare spellings.
+ */
+export type WordRank = ReadonlyMap<string, number>;
+
 export type Stress = "0" | "1" | "2";
 
 export interface Pronunciation {

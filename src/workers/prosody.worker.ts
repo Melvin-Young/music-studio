@@ -1,10 +1,9 @@
-import { loadCmuDict } from "../prosody/load.ts";
-import { createProsody } from "../prosody/prosody.ts";
+import { loadProsody } from "../prosody/load.ts";
 import type { ProsodyRequest, ProsodyResponse } from "./protocol.ts";
 
 const RHYMES_PER_GROUP = 12;
 
-const prosody = loadCmuDict().then(createProsody);
+const prosody = loadProsody();
 
 const reply = (message: ProsodyResponse) => postMessage(message);
 

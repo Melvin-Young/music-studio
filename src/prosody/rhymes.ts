@@ -12,6 +12,7 @@ import type {
   RhymeGroups,
   RhymeKind,
   RhymeOptions,
+  WordRank,
 } from "./types.ts";
 
 /** One pronunciation of one word, reduced to the parts every rhyme kind compares. */
@@ -68,6 +69,7 @@ export interface RhymeIndex {
   readonly byVowelSequence: ReadonlyMap<string, readonly RhymeForm[]>;
   readonly byCoda: ReadonlyMap<string, readonly RhymeForm[]>;
   readonly familySize: ReadonlyMap<string, number>;
+  readonly rank: WordRank;
 }
 
 const rhymeVowelsKey = (f: RhymeForm): string => `${f.rhymeVowel}|${f.restVowels}`;
@@ -89,9 +91,9 @@ const SUFFIXES = [
 ];
 
 /**
- * CMUdict carries no word frequencies. Family size stands in for one: how many plain words share
- * a word's stem once a common suffix is removed. Everyday words have many inflected relatives
- * ("tire", "tires", "tired", "tiring"); surnames, acronyms, and letter names have few.
+ * Family size is the fallback popularity signal for words the rank list leaves out: how many plain
+ * words share a word's stem once a common suffix is removed. Everyday words have many inflected
+ * relatives ("tire", "tires", "tired", "tiring"); surnames, acronyms, and letter names have few.
  */
 function familySizes(words: readonly string[]): Map<string, number> {
   const plain = new Set(words.filter((w) => /^[a-z]+$/.test(w)));
@@ -116,7 +118,7 @@ function familySizes(words: readonly string[]): Map<string, number> {
   return sizes;
 }
 
-export function buildRhymeIndex(dict: CmuDict): RhymeIndex {
+export function buildRhymeIndex(dict: CmuDict, rank: WordRank): RhymeIndex {
   const byTail = new Map<string, RhymeForm[]>();
   const byRhymeVowels = new Map<string, RhymeForm[]>();
   const byVowelSequence = new Map<string, RhymeForm[]>();
@@ -138,7 +140,14 @@ export function buildRhymeIndex(dict: CmuDict): RhymeIndex {
     add(byVowelSequence, form.vowelSequence, form);
     add(byCoda, form.coda.join(" "), form);
   }
-  return { byTail, byRhymeVowels, byVowelSequence, byCoda, familySize: familySizes(words) };
+  return {
+    byTail,
+    byRhymeVowels,
+    byVowelSequence,
+    byCoda,
+    familySize: familySizes(words),
+    rank,
+  };
 }
 
 type Scored = Map<string, { readonly form: RhymeForm; score: number }>;
@@ -152,12 +161,14 @@ function offer(scored: Scored, form: RhymeForm, score: number): void {
 /**
  * Perfect: identical phones from the last primary-stressed vowel to the end, with a different
  * consonant (or none) before that vowel. "fire" / "higher", not "fire" / "afire".
- * Ranked toward candidates with the same syllable count.
+ * Ranked toward candidates within one syllable of the query's count: a single extra syllable is
+ * an easy pickup to sing ("love" / "above", "heart" / "apart"), more starts to strain the line.
  */
 function perfect(q: RhymeForm, index: RhymeIndex, scored: Scored): void {
   for (const c of index.byTail.get(q.tail) ?? []) {
     if (c.onset === q.onset) continue;
-    offer(scored, c, 1 - 0.1 * Math.min(3, Math.abs(c.syllables - q.syllables)));
+    const extra = Math.max(0, Math.abs(c.syllables - q.syllables) - 1);
+    offer(scored, c, 1 - 0.1 * Math.min(3, extra));
   }
 }
 
@@ -223,9 +234,17 @@ const FINDERS: Readonly<
 > = { perfect, slant, multisyllabic, assonance, consonance };
 
 /**
- * Ties in score go to the likelier everyday word: plain lowercase spellings before ones with an
- * apostrophe, before ones with digits, dots, or hyphens; then larger word families; then shorter
- * spellings; then alphabetical.
+ * Phonetic quality decides first, popularity second. Scores round to the nearest tenth to form
+ * buckets, and matches inside one bucket compete on how common they are. A tenth is the smallest
+ * step the finders mean as a real difference: two syllables of mismatch in a perfect rhyme, one
+ * fewer matching vowel in a multisyllabic one, a shared vowel in consonance. Finer differences
+ * give way to frequency.
+ * Within a bucket:
+ * 1. Words in the rank list, most common first, so "pretty" and "pity" lead "whitty" for "city".
+ * 2. Unranked words by exact score, then plain lowercase spellings before ones with an apostrophe,
+ *    before ones with digits, dots, or hyphens; then larger word families; then shorter
+ *    spellings; then alphabetical.
+ * Nothing is filtered out; rare words only sort later.
  */
 function ranked(
   scored: Scored,
@@ -237,25 +256,33 @@ function ranked(
     /^[a-z]+$/.test(word) ? 0 : /^[a-z']+$/.test(word) ? 1 : 2;
   return [...scored.values()]
     .filter(({ form }) => !exclude.has(form.word))
-    .map(({ form, score }) => ({
-      form,
-      score,
-      oddness: oddness(form.word),
-      family: index.familySize.get(form.word) ?? 0,
-    }))
+    .map(({ form, score }) => {
+      // Whole thousandths, so a score such as 0.65 never lands a float step off a bucket edge.
+      const milli = Math.round(score * 1000);
+      return {
+        form,
+        milli,
+        bucket: Math.round(milli / 100),
+        rank: index.rank.get(form.word) ?? Number.MAX_SAFE_INTEGER,
+        oddness: oddness(form.word),
+        family: index.familySize.get(form.word) ?? 0,
+      };
+    })
     .sort(
       (a, b) =>
-        b.score - a.score ||
+        b.bucket - a.bucket ||
+        a.rank - b.rank ||
+        b.milli - a.milli ||
         a.oddness - b.oddness ||
         b.family - a.family ||
         a.form.word.length - b.form.word.length ||
         (a.form.word < b.form.word ? -1 : a.form.word > b.form.word ? 1 : 0),
     )
     .slice(0, limit)
-    .map(({ form, score }) => ({
+    .map(({ form, milli }) => ({
       word: form.word,
       syllables: form.syllables,
-      score: Math.round(score * 1000) / 1000,
+      score: milli / 1000,
     }));
 }
 

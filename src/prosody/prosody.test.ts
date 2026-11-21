@@ -111,6 +111,29 @@ describe("rhymes", () => {
     expect(perfect.indexOf("byer")).toBeLessThan(perfect.indexOf("fly-er"));
   });
 
+  it("orders rhymes of equal phonetic quality by word rank, unranked words after", () => {
+    const ranked = createProsody(
+      FIXTURE,
+      new Map([
+        ["byer", 0],
+        ["higher", 1],
+      ]),
+    );
+    expect(words(groupsOf(ranked.rhymes("fire")).perfect)).toEqual([
+      "byer",
+      "higher",
+      "tire",
+      "fly-er",
+    ]);
+  });
+
+  it("keeps a closer phonetic match ahead of a more common one", () => {
+    const slant = words(
+      groupsOf(createProsody(FIXTURE, new Map([["port", 0]])).rhymes("heart")).slant,
+    );
+    expect(slant.indexOf("hard")).toBeLessThan(slant.indexOf("port"));
+  });
+
   it("separates slant, assonance, and consonance from perfect rhymes", () => {
     const groups = groupsOf(prosody.rhymes("heart"));
     expect(words(groups.perfect)).toEqual(["part"]);

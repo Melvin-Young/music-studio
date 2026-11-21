@@ -105,3 +105,11 @@ export const setLastContext = mutation({
     await ctx.db.patch("projects", project._id, { lastContext, updatedAt: Date.now() });
   },
 });
+
+export const rename = mutation({
+  args: { projectId: vProjectId, title: v.string() },
+  handler: async (ctx, { projectId, title }) => {
+    const project = await loadProject(ctx, projectId);
+    await ctx.db.patch("projects", project._id, { title, updatedAt: Date.now() });
+  },
+});

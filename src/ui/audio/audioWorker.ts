@@ -59,27 +59,34 @@ const expectPcm = (response: AudioResponse): PcmBuffer => {
 const fullRenders = new Map<BackingId, Promise<PcmBuffer>>();
 const previews = new Map<BackingId, Promise<PcmBuffer>>();
 
-/** The whole backing, rendered once per page. */
-export function renderBacking(backingId: BackingId): Promise<PcmBuffer> {
-  let render = fullRenders.get(backingId);
-  if (!render) {
-    render = request<"render">({ kind: "render", backingId }).then(expectPcm);
-    fullRenders.set(backingId, render);
+/** Memoizes a render per backing, forgetting failures so the next attempt retries. */
+function cached(
+  cache: Map<BackingId, Promise<PcmBuffer>>,
+  backingId: BackingId,
+  render: () => Promise<PcmBuffer>,
+): Promise<PcmBuffer> {
+  let pending = cache.get(backingId);
+  if (!pending) {
+    pending = render();
+    cache.set(backingId, pending);
+    pending.catch(() => cache.delete(backingId));
   }
-  return render;
+  return pending;
 }
+
+/** The whole backing, rendered once per page. */
+export const renderBacking = (backingId: BackingId): Promise<PcmBuffer> =>
+  cached(fullRenders, backingId, () =>
+    request<"render">({ kind: "render", backingId }).then(expectPcm),
+  );
 
 const PREVIEW_BARS = 8;
 
 /** A few bars from the hook: quick to render, so an audition starts at once. */
-export function renderPreview(backingId: BackingId): Promise<PcmBuffer> {
-  let render = previews.get(backingId);
-  if (!render) {
-    render = request<"preview">({ kind: "preview", backingId, bars: PREVIEW_BARS }).then(expectPcm);
-    previews.set(backingId, render);
-  }
-  return render;
-}
+export const renderPreview = (backingId: BackingId): Promise<PcmBuffer> =>
+  cached(previews, backingId, () =>
+    request<"preview">({ kind: "preview", backingId, bars: PREVIEW_BARS }).then(expectPcm),
+  );
 
 export interface Rendered {
   bytes: Uint8Array;

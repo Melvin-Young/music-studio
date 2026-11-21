@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ProjectId, SourceId, TakeId } from "../domain/ids.ts";
 import type { SourceRef } from "../domain/sources.ts";
-import { playSource, updateLiveMix } from "./audio/engine.ts";
+import { playSource, stop, updateLiveMix } from "./audio/engine.ts";
 import { Icon } from "./components/Icon.tsx";
 import { Dock } from "./Dock.tsx";
 import type { ProjectRepository, ProjectSummary, WorkspaceAudioSource } from "./data/repository.ts";
@@ -58,6 +58,9 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
     if (tab !== "mix") setAddedTakeId(null);
     if (tab !== "sources") setShownSourceId(null);
   }, [tab]);
+
+  // Playback is a page-wide singleton; a song switch remounts Workspace and must not inherit it.
+  useEffect(() => stop, []);
 
   useEffect(() => {
     updateLiveMix(mix, audioSources(store.getState()));

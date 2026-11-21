@@ -312,3 +312,24 @@ test("words used from a text note stay linked to the note after a reload", async
   await shot(page, "show-source");
   expect(errors).toEqual([]);
 });
+
+test("switching songs stops the playing mix instead of starting the next song's", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await startSong(page, `Loud ${Date.now()}`);
+  await page.getByRole("tab", { name: "Sounds" }).click();
+  await page.getByRole("button", { name: `Use backing: ${backing.title}` }).click();
+  await page.getByRole("tab", { name: "Mix" }).click();
+  await page.getByRole("button", { name: "Play mix" }).first().click();
+  const stopButton = page.getByRole("navigation", { name: "Workspace" }).getByRole("button", {
+    name: "Stop",
+    exact: true,
+  });
+  await expect(stopButton).toBeVisible();
+
+  await startSong(page, `Quiet ${Date.now()}`);
+  await expect(stopButton).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(stopButton).toBeHidden();
+});

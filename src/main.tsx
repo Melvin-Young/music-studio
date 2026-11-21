@@ -1,24 +1,18 @@
-import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./ui/App.tsx";
-
-const convexUrl = import.meta.env.VITE_CONVEX_URL;
-if (typeof convexUrl !== "string" || convexUrl === "") {
-  throw new Error("VITE_CONVEX_URL is not set; run `pnpm convex:once` to write .env.local");
-}
+import { createMemoryRepository, indexedDbStore } from "./ui/data/memoryRepository.ts";
+import "./ui/styles.css";
 
 const root = document.getElementById("root");
 if (root === null) {
   throw new Error("#root element missing from index.html");
 }
 
-const convex = new ConvexReactClient(convexUrl);
+const repo = createMemoryRepository(indexedDbStore("dartfish"));
 
 createRoot(root).render(
   <StrictMode>
-    <ConvexProvider client={convex}>
-      <App />
-    </ConvexProvider>
+    <App repo={repo} />
   </StrictMode>,
 );

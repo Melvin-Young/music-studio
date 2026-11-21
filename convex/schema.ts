@@ -1,3 +1,32 @@
-import { defineSchema } from "convex/server";
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+import {
+  vJobDoc,
+  vLyricVersion,
+  vLyricVersionId,
+  vMix,
+  vProjectId,
+  vSourceDoc,
+} from "./validators";
 
-export default defineSchema({});
+// Every table keys rows by a client-visible domain `id`; Convex `_id`s never leave the backend.
+export default defineSchema({
+  projects: defineTable({
+    id: vProjectId,
+    title: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    headLyricVersionId: vLyricVersionId,
+    mix: vMix,
+    lastContext: v.optional(v.string()),
+  })
+    .index("by_project", ["id"])
+    .index("by_updated", ["updatedAt"]),
+  sources: defineTable(vSourceDoc).index("by_project_source", ["projectId", "id"]),
+  lyricVersions: defineTable({ projectId: vProjectId, ...vLyricVersion.fields })
+    .index("by_project_version", ["projectId", "id"])
+    .index("by_project_parent", ["projectId", "parentId"]),
+  jobs: defineTable(vJobDoc)
+    .index("by_job", ["id"])
+    .index("by_project_version", ["projectId", "lyricVersionId"]),
+});

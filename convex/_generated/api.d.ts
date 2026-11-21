@@ -8,13 +8,31 @@
  * @module
  */
 
+import type * as generation from "../generation.js";
+import type * as jobs from "../jobs.js";
+import type * as lyrics from "../lyrics.js";
+import type * as mix from "../mix.js";
+import type * as model from "../model.js";
+import type * as projects from "../projects.js";
+import type * as sources from "../sources.js";
+import type * as validators from "../validators.js";
+
 import type {
   ApiFromModules,
   FilterApi,
   FunctionReference,
 } from "convex/server";
 
-declare const fullApi: ApiFromModules<{}>;
+declare const fullApi: ApiFromModules<{
+  generation: typeof generation;
+  jobs: typeof jobs;
+  lyrics: typeof lyrics;
+  mix: typeof mix;
+  model: typeof model;
+  projects: typeof projects;
+  sources: typeof sources;
+  validators: typeof validators;
+}>;
 
 /**
  * A utility for referencing Convex functions in your app's public API.

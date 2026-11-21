@@ -1,0 +1,26 @@
+import type { SourceId, TakeId } from "../src/domain/ids";
+import { err, ok, type Result } from "../src/domain/result";
+import { mutation } from "./_generated/server";
+import { loadProject } from "./model";
+import { vMix, vProjectId } from "./validators";
+
+export type MixError = { kind: "invalid-take-source"; takeId: TakeId; sourceId: SourceId };
+
+/** Replaces the project's mix; every take must place an audio source of this project. */
+export const update = mutation({
+  args: { projectId: vProjectId, mix: vMix },
+  handler: async (ctx, { projectId, mix }): Promise<Result<null, MixError>> => {
+    const project = await loadProject(ctx, projectId);
+    for (const take of mix.takes) {
+      const source = await ctx.db
+        .query("sources")
+        .withIndex("by_project_source", (q) => q.eq("projectId", projectId).eq("id", take.sourceId))
+        .unique();
+      if (source?.kind !== "audio") {
+        return err({ kind: "invalid-take-source", takeId: take.id, sourceId: take.sourceId });
+      }
+    }
+    await ctx.db.patch("projects", project._id, { mix, updatedAt: Date.now() });
+    return ok(null);
+  },
+});

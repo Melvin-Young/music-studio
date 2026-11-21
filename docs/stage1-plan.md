@@ -15,6 +15,18 @@ All of these pass on the final commit of `slop/phone-songwriter-stage1-roadmap`:
 
 Out of scope tonight (reported, not stubbed): LLM creative suggestions (hooks, continuation, synthesis), ACE GPU route, ASR transcription, native share extension.
 
+## Status at end of the overnight run
+
+All three predicate items pass on this branch: 145 unit tests and 5 Playwright specs, including recording over HTTPS on the tailnet (`docs/phone.md`).
+Built beyond the predicate: design-review fixes, rhymes ranked by Google Books word frequency (attribution in `NOTICE.md`), and "Use these words" with per-line links back to the note.
+
+Still missing from Stage 1, each blocked on a provider or hardware the run was not allowed to use:
+
+- Live generated singing. The Lyria adapter is contract-tested against the docs, never called. Set `GEMINI_API_KEY` on the local Convex deployment (`pnpm exec convex env set GEMINI_API_KEY ...`) to try it; each song costs $0.08.
+- Creative suggestions (hooks, continuations, organize/finish/redirect synthesis). Needs a generative model; none runs on this Mac.
+- Transcription of recordings ("use the words" for audio) and "use this musical idea" (ACE GPU route).
+- Real-phone check. Recording was tested with Chromium's fake microphone, not iPhone Safari. The six backings were checked by spectrogram and tests, not by ear.
+
 ## Domain model
 
 Original material is immutable. Lyrics are versioned snapshots. Every derived artifact names the exact inputs it came from.

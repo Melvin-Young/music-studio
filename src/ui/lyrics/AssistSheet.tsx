@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type LineId, PPQ } from "../../domain/ids.ts";
-import type { Delivery, Meter, RhymeKind, StressMark } from "../../prosody/types.ts";
+import type { Delivery, DeliveryName, Meter, RhymeKind, StressMark } from "../../prosody/types.ts";
 import type { AssistResult } from "../../workers/protocol.ts";
 import { Icon } from "../components/Icon.tsx";
 import { assist, prosodyReady } from "../prosody/prosodyClient.ts";
@@ -21,6 +21,13 @@ const STRESS_WORD: Record<StressMark, string> = {
   "?": "unknown",
 };
 
+const DELIVERY_LABEL: Record<DeliveryName, string> = {
+  even: "Even",
+  pickup: "Pickup",
+  syncopated: "Syncopated",
+  stretched: "Stretched",
+};
+
 export interface AssistTarget {
   lineId: LineId;
   line: string;
@@ -33,6 +40,8 @@ type Load =
   | { kind: "loading"; dictionary: boolean }
   | { kind: "ready"; result: AssistResult }
   | { kind: "failed"; message: string };
+
+type View = "rhymes" | "rhythm";
 
 export function AssistSheet({
   target,
@@ -48,6 +57,7 @@ export function AssistSheet({
   onClose: () => void;
 }) {
   const [load, setLoad] = useState<Load>({ kind: "loading", dictionary: false });
+  const [view, setView] = useState<View>("rhymes");
   const [chosen, setChosen] = useState<{ word: string; kind: RhymeKind } | null>(null);
   const [copied, setCopied] = useState(false);
   const { line, word } = target;
@@ -67,12 +77,24 @@ export function AssistSheet({
 
   return (
     <section className="bottom-sheet" aria-label={`Assist for ${word}`}>
-      <div className="sheet-head">
-        <h2>{word}</h2>
-        <button type="button" className="quiet" onClick={onClose}>
-          <Icon name="close" />
-          <span className="visually-hidden">Close assist</span>
-        </button>
+      <div className="sheet-sticky">
+        <div className="sheet-head">
+          <h2>{word}</h2>
+          <button type="button" className="quiet" onClick={onClose}>
+            <Icon name="close" />
+            <span className="visually-hidden">Close assist</span>
+          </button>
+        </div>
+        {load.kind === "ready" && <LineFacts result={load.result} />}
+        <fieldset className="segmented">
+          <legend className="visually-hidden">Show</legend>
+          <button type="button" aria-pressed={view === "rhymes"} onClick={() => setView("rhymes")}>
+            Rhymes
+          </button>
+          <button type="button" aria-pressed={view === "rhythm"} onClick={() => setView("rhythm")}>
+            Rhythm
+          </button>
+        </fieldset>
       </div>
       {load.kind === "loading" && (
         <p className="hint" role="status">
@@ -80,9 +102,8 @@ export function AssistSheet({
         </p>
       )}
       {load.kind === "failed" && <p className="hint">Assist is unavailable: {load.message}</p>}
-      {load.kind === "ready" && (
+      {load.kind === "ready" && view === "rhymes" && (
         <>
-          <LineFacts result={load.result} />
           <Rhymes
             result={load.result}
             chosen={chosen}
@@ -114,9 +135,10 @@ export function AssistSheet({
           {locked && (
             <p className="hint">This line is locked, so words can be copied but not replaced.</p>
           )}
-          <h2>Ways to sing it</h2>
-          <Deliveries result={load.result} beatsPerBar={meter.beatsPerBar} />
         </>
+      )}
+      {load.kind === "ready" && view === "rhythm" && (
+        <Deliveries result={load.result} beatsPerBar={meter.beatsPerBar} />
       )}
     </section>
   );
@@ -130,9 +152,9 @@ function LineFacts({ result }: { result: AssistResult }) {
   const unknown = result.rhymes.kind === "unknown" ? result.rhymes : null;
   return (
     <>
-      <p className="row">
+      <p className="row line-facts">
         <strong>
-          {count} {syllables.max === 1 ? "syllable" : "syllables"}
+          Line: {count} {syllables.max === 1 ? "syllable" : "syllables"}
         </strong>
         <span
           className="stress"
@@ -141,11 +163,14 @@ function LineFacts({ result }: { result: AssistResult }) {
         >
           {marks.map((m) => STRESS_GLYPH[m]).join(" ")}
         </span>
+        <span className="meta" aria-hidden="true">
+          ● strong ○ weak
+        </span>
       </p>
       {tokens.length === 0 && <p className="hint">This line is empty.</p>}
       {unknown && (
         <p className="hint">
-          Not in the dictionary. Estimated {unknown.estimatedSyllables}{" "}
+          “{unknown.word}” isn't in the dictionary. Estimated {unknown.estimatedSyllables}{" "}
           {unknown.estimatedSyllables === 1 ? "syllable" : "syllables"}.
         </p>
       )}
@@ -174,16 +199,15 @@ function Rhymes({
             <h2>{label}</h2>
             <div className="chips">
               {candidates.map((c) => (
-                <span className="chip-wrap" key={c.word}>
-                  <button
-                    type="button"
-                    className="chip"
-                    aria-pressed={chosen?.word === c.word && chosen.kind === kind}
-                    onClick={() => onChoose({ word: c.word, kind })}
-                  >
-                    {c.word}
-                  </button>
-                </span>
+                <button
+                  key={c.word}
+                  type="button"
+                  className="chip"
+                  aria-pressed={chosen?.word === c.word && chosen.kind === kind}
+                  onClick={() => onChoose({ word: c.word, kind })}
+                >
+                  {c.word}
+                </button>
               ))}
             </div>
           </div>
@@ -194,83 +218,124 @@ function Rhymes({
 }
 
 const SIXTEENTH = PPQ / 4;
+const range = (n: number) => [...Array(n).keys()];
 
 function Deliveries({ result, beatsPerBar }: { result: AssistResult; beatsPerBar: number }) {
   if (result.deliveries.length === 0) {
     return <p className="hint">Write a few words to see how they could sit on the beat.</p>;
   }
+  const tokens = result.line.tokens.map((t) => t.token);
   return (
-    <div className="deliveries">
-      {result.deliveries.map((delivery) => (
-        <DeliveryGrid
-          key={delivery.name}
-          delivery={delivery}
-          tokens={result.line.tokens.map((t) => t.token)}
-          beatsPerBar={beatsPerBar}
-        />
-      ))}
-    </div>
+    <>
+      <p className="hint">
+        Ways to sing this line over the backing. Each row is one bar; dark blocks are strong
+        syllables.
+      </p>
+      <div className="deliveries">
+        {result.deliveries.map((delivery) => (
+          <section key={delivery.name} aria-label={`${DELIVERY_LABEL[delivery.name]} delivery`}>
+            <div className="delivery-name">
+              {DELIVERY_LABEL[delivery.name]} · {delivery.bars}{" "}
+              {delivery.bars === 1 ? "bar" : "bars"}
+            </div>
+            {range(delivery.bars).map((bar) => (
+              <Bar
+                key={bar}
+                bar={bar}
+                delivery={delivery}
+                tokens={tokens}
+                beatsPerBar={beatsPerBar}
+              />
+            ))}
+          </section>
+        ))}
+      </div>
+    </>
   );
 }
 
-function DeliveryGrid({
+interface Placed {
+  tokenIndex: number;
+  stressed: boolean;
+  /** Sixteenth-note steps from the start of the delivery. */
+  at: number;
+  span: number;
+}
+
+const beatWords = (step: number) => {
+  const beat = Math.floor(step / 4) + 1;
+  return step % 4 === 0 ? `on ${beat}` : `after ${beat}`;
+};
+
+/** One bar: beat numbers, a block per syllable, and each word under the steps it occupies. */
+function Bar({
+  bar,
   delivery,
   tokens,
   beatsPerBar,
 }: {
+  bar: number;
   delivery: Delivery;
   tokens: string[];
   beatsPerBar: number;
 }) {
-  const steps = delivery.bars * beatsPerBar * 4;
-  const cells: { key: string; span: number; text: string; className: string }[] = [];
-  let step = 0;
-  let previousToken = -1;
-  for (const syllable of delivery.syllables) {
-    const at = Math.round(syllable.startTick / SIXTEENTH);
-    for (; step < at; step++) {
-      cells.push({
-        key: `rest-${step}`,
-        span: 1,
-        text: "",
-        className: step % 4 === 0 ? "beat" : "",
-      });
-    }
-    const span = Math.max(1, Math.round(syllable.durationTicks / SIXTEENTH));
-    const firstOfWord = syllable.tokenIndex !== previousToken;
-    previousToken = syllable.tokenIndex;
-    cells.push({
-      key: `syl-${step}`,
-      span,
-      text: firstOfWord ? (tokens[syllable.tokenIndex] ?? "") : "–",
-      className: syllable.stress === "1" ? "syl stressed" : "syl",
-    });
-    step += span;
-  }
-  for (; step < steps; step++) {
-    cells.push({ key: `rest-${step}`, span: 1, text: "", className: step % 4 === 0 ? "beat" : "" });
-  }
+  const steps = beatsPerBar * 4;
+  const from = bar * steps;
+  const to = from + steps;
+  const placed: Placed[] = delivery.syllables.map((s) => ({
+    tokenIndex: s.tokenIndex,
+    stressed: s.stress === "1",
+    at: Math.round(s.startTick / SIXTEENTH),
+    span: Math.max(1, Math.round(s.durationTicks / SIXTEENTH)),
+  }));
+  const inBar = placed.filter((s) => s.at >= from && s.at < to);
+
+  // A word's label runs from its first syllable to the next word's first syllable or the bar's end.
+  const wordStarts = placed.filter((s, i) => i === 0 || placed[i - 1]?.tokenIndex !== s.tokenIndex);
+  const words = wordStarts.flatMap((s, i) => {
+    if (s.at < from || s.at >= to) return [];
+    const next = wordStarts[i + 1]?.at ?? to;
+    return [{ text: tokens[s.tokenIndex] ?? "", at: s.at - from, span: Math.min(next, to) - s.at }];
+  });
+
+  const covered = new Set<number>();
+  for (const s of inBar) for (let k = 0; k < s.span && s.at + k < to; k++) covered.add(s.at + k);
+
+  const column = (at: number, span: number) => ({ gridColumn: `${at + 1} / span ${span}` });
+
   return (
-    <div>
-      <div className="delivery-name">
-        {delivery.name} · {delivery.bars} {delivery.bars === 1 ? "bar" : "bars"}
-      </div>
-      <div
-        className="grid16"
-        role="img"
-        aria-label={`${delivery.name} delivery over ${delivery.bars} ${delivery.bars === 1 ? "bar" : "bars"}`}
-        style={{ "--steps": steps } as React.CSSProperties}
-      >
-        {cells.map((cell) => (
+    <div
+      className="bar-grid"
+      role="img"
+      aria-label={`Bar ${bar + 1}: ${words.map((w) => `${w.text} ${beatWords(w.at)}`).join(", ")}`}
+      style={{ "--steps": steps } as React.CSSProperties}
+    >
+      {range(beatsPerBar).map((beat) => (
+        <span key={`beat-${beat}`} className="beat-number" style={column(beat * 4, 4)}>
+          {beat + 1}
+        </span>
+      ))}
+      {range(steps).map((step) =>
+        covered.has(from + step) ? null : (
           <span
-            key={cell.key}
-            className={cell.className}
-            style={cell.span > 1 ? { gridColumn: `span ${cell.span}` } : undefined}
-          >
-            {cell.text}
-          </span>
-        ))}
-      </div>
+            key={`rest-${from + step}`}
+            className={step % 4 === 0 ? "rest beat" : "rest"}
+            style={column(step, 1)}
+          />
+        ),
+      )}
+      {inBar.map((s) => (
+        <span
+          key={`syl-${s.at}`}
+          className={s.stressed ? "syl stressed" : "syl"}
+          style={column(s.at - from, Math.min(s.span, to - s.at))}
+        />
+      ))}
+      {words.map((w) => (
+        <span key={`word-${w.at}`} className="word-label" style={column(w.at, w.span)}>
+          {w.text}
+        </span>
+      ))}
     </div>
   );
 }

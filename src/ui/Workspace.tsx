@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ProjectId } from "../domain/ids.ts";
+import type { ProjectId, TakeId } from "../domain/ids.ts";
 import { updateLiveMix } from "./audio/engine.ts";
 import { Icon } from "./components/Icon.tsx";
 import { Dock } from "./Dock.tsx";
@@ -46,8 +46,14 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
   const state = useWorkspaceState(store);
   const recorder = useRecorder(store);
   const { projectId, tab, selectedLineId, mix } = state;
+  // Mix highlights the take just added from Sources, once; leaving Mix forgets it.
+  const [addedTakeId, setAddedTakeId] = useState<TakeId | null>(null);
 
   useEffect(() => writeView(projectId, { tab, selectedLineId }), [projectId, tab, selectedLineId]);
+
+  useEffect(() => {
+    if (tab !== "mix") setAddedTakeId(null);
+  }, [tab]);
 
   useEffect(() => {
     updateLiveMix(mix, audioSources(store.getState()));
@@ -88,10 +94,32 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
         )}
         <TabPanel tab={tab}>
           {tab === "lyrics" && <LyricsTab store={store} state={state} />}
-          {tab === "sources" && <SourcesTab store={store} state={state} recorder={recorder} />}
+          {tab === "sources" && (
+            <SourcesTab
+              store={store}
+              state={state}
+              recorder={recorder}
+              onAddedToMix={(takeId) => {
+                setAddedTakeId(takeId);
+                navigate("mix");
+              }}
+            />
+          )}
           {tab === "sounds" && <SoundsTab store={store} state={state} />}
-          {tab === "mix" && <MixTab store={store} state={state} />}
-          {tab === "sing" && <SingTab store={store} state={state} />}
+          {tab === "mix" && (
+            <MixTab store={store} state={state} addedTakeId={addedTakeId} onNavigate={navigate} />
+          )}
+          {tab === "sing" && (
+            <SingTab
+              store={store}
+              state={state}
+              repo={repo}
+              onRecordVocal={() => {
+                recorder.start();
+                navigate("sources");
+              }}
+            />
+          )}
         </TabPanel>
       </div>
       <Dock state={state} recorder={recorder} onNavigate={navigate} />

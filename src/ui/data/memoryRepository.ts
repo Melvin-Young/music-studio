@@ -303,6 +303,8 @@ export function createMemoryRepository(
       await applyJobEvent(jobId, { kind: "cancel" });
     },
 
+    providerStatus: async () => ({ configured: false }),
+
     subscribe(projectId, listener) {
       const subscribers = listeners.get(projectId) ?? new Set();
       subscribers.add(listener);

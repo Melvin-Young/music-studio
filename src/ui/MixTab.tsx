@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BACKINGS } from "../audio/backings/catalog.ts";
 import type { PcmBuffer } from "../audio/pcm.ts";
-import { type Db, db, PPQ, type Tick } from "../domain/ids.ts";
+import { type Db, db, PPQ, type TakeId, type Tick } from "../domain/ids.ts";
 import type { Take } from "../domain/mix.ts";
 import type { MixdownStage } from "../workers/protocol.ts";
 import { exportMix } from "./audio/audioWorker.ts";
@@ -10,7 +10,7 @@ import { Icon } from "./components/Icon.tsx";
 import { useTransport } from "./Dock.tsx";
 import { formatClock } from "./recording.ts";
 import type { WorkspaceStore } from "./state/store.ts";
-import type { MixEdit, WorkspaceState } from "./state/workspace.ts";
+import type { MixEdit, Tab, WorkspaceState } from "./state/workspace.ts";
 import { audioSources } from "./Workspace.tsx";
 
 const SIXTEENTH = PPQ / 4;
@@ -33,7 +33,7 @@ const formatBytes = (bytes: number) =>
 type ExportState =
   | { kind: "idle" }
   | { kind: "running"; stage: MixdownStage | "loading takes" }
-  | { kind: "done"; bytes: number; seconds: number }
+  | { kind: "done"; bytes: Uint8Array; fileName: string; seconds: number }
   | { kind: "failed"; message: string };
 
 const STAGE_TEXT: Record<MixdownStage | "loading takes", string> = {
@@ -52,16 +52,32 @@ function download(bytes: Uint8Array, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export function MixTab({ store, state }: { store: WorkspaceStore; state: WorkspaceState }) {
+export function MixTab({
+  store,
+  state,
+  addedTakeId,
+  onNavigate,
+}: {
+  store: WorkspaceStore;
+  state: WorkspaceState;
+  /** The take just added from Sources, highlighted so the author sees where it landed. */
+  addedTakeId: TakeId | null;
+  onNavigate: (tab: Tab) => void;
+}) {
   const { mix } = state;
   const playing = useTransport();
   const [exporting, setExporting] = useState<ExportState>({ kind: "idle" });
+  const addedRef = useRef<HTMLElement>(null);
   const backing = BACKINGS.find((b) => b.id === mix.backingId);
   const beatsPerBar = backing?.meter[0] ?? 4;
   const sources = audioSources(state);
   const edit = (change: MixEdit) => store.dispatch({ kind: "mix", edit: change });
   const empty = mix.backingId === null && mix.takes.length === 0;
   const mixPlaying = playing.target?.kind === "mix";
+
+  useEffect(() => {
+    if (addedTakeId !== null) addedRef.current?.scrollIntoView({ block: "nearest" });
+  }, [addedTakeId]);
 
   const runExport = async () => {
     setExporting({ kind: "running", stage: "loading takes" });
@@ -75,12 +91,42 @@ export function MixTab({ store, state }: { store: WorkspaceStore; state: Workspa
       const result = await exportMix(mix, takes, (stage) =>
         setExporting({ kind: "running", stage }),
       );
-      download(result.bytes, `${state.title.trim() || "Untitled song"}.wav`);
-      setExporting({ kind: "done", bytes: result.bytes.byteLength, seconds: result.seconds });
+      const fileName = `${state.title.trim() || "Untitled song"}.wav`;
+      download(result.bytes, fileName);
+      setExporting({ kind: "done", bytes: result.bytes, fileName, seconds: result.seconds });
     } catch (error) {
       setExporting({ kind: "failed", message: String(error) });
     }
   };
+
+  const chooseBacking = (
+    <button type="button" onClick={() => onNavigate("sounds")}>
+      Choose a backing
+    </button>
+  );
+  const addRecording = (
+    <button type="button" onClick={() => onNavigate("sources")}>
+      Add a recording
+    </button>
+  );
+
+  if (empty) {
+    return (
+      <div className="panel">
+        <h2>Start a mix</h2>
+        <div className="card empty-mix">
+          <p>
+            A mix starts with either a backing track or one of your recordings. Add the other
+            whenever you like.
+          </p>
+          <div className="row">
+            {chooseBacking}
+            {addRecording}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="panel">
@@ -90,23 +136,13 @@ export function MixTab({ store, state }: { store: WorkspaceStore; state: Workspa
             <Icon name="stop" /> <span>Stop mix</span>
           </button>
         ) : (
-          <button
-            type="button"
-            className="primary"
-            disabled={empty}
-            onClick={() => void playMix(mix, sources)}
-          >
+          <button type="button" className="primary" onClick={() => void playMix(mix, sources)}>
             <span className="row">
               <Icon name="play" /> Play mix
             </span>
           </button>
         )}
       </div>
-      {empty && (
-        <p className="hint">
-          Choose a backing in Sounds and keep a performance from Sources to build a mix.
-        </p>
-      )}
 
       <h2>Backing</h2>
       {backing ? (
@@ -122,22 +158,38 @@ export function MixTab({ store, state }: { store: WorkspaceStore; state: Workspa
           />
         </div>
       ) : (
-        <p className="hint">No backing yet.</p>
+        <div className="row">
+          <p className="hint">No backing yet; the mix plays your recordings alone.</p>
+          {chooseBacking}
+        </div>
       )}
 
       <h2>Takes</h2>
-      {mix.takes.length === 0 && <p className="hint">No takes yet.</p>}
+      {mix.takes.length === 0 && (
+        <div className="row">
+          <p className="hint">No recordings in the mix yet.</p>
+          {addRecording}
+        </div>
+      )}
       {mix.takes.map((take, index) => {
         const source = sources.find((s) => s.id === take.sourceId);
         const name = source?.label ?? `Take ${index + 1}`;
+        const justAdded = take.id === addedTakeId;
         const nudge = (deltaTicks: number) =>
           edit({ kind: "nudgeTake", takeId: take.id, deltaTicks });
         return (
-          <section className="card" key={take.id} aria-label={`Take: ${name}`}>
+          <section
+            className="card"
+            key={take.id}
+            aria-label={`Take: ${name}`}
+            data-just-added={justAdded}
+            ref={justAdded ? addedRef : undefined}
+          >
             <div className="row">
               <span className="card-title" style={{ flex: 1 }}>
                 {name}
               </span>
+              {justAdded && <span className="in-use">Just added</span>}
               <span className="position" aria-live="polite">
                 <span className="visually-hidden">Starts at bar.beat </span>
                 {formatPosition(take.startTick, beatsPerBar)}
@@ -185,19 +237,27 @@ export function MixTab({ store, state }: { store: WorkspaceStore; state: Workspa
       })}
 
       <h2>Export</h2>
-      <button
-        type="button"
-        disabled={empty || exporting.kind === "running"}
-        onClick={() => void runExport()}
-      >
-        Export WAV
-      </button>
-      <p className="hint" role="status">
+      <div className="export-status" role="status" data-kind={exporting.kind}>
+        {exporting.kind === "idle" && "Exports the whole mix as a WAV file to your downloads."}
         {exporting.kind === "running" && STAGE_TEXT[exporting.stage]}
         {exporting.kind === "done" &&
-          `Exported ${formatClock(exporting.seconds)} of audio, ${formatBytes(exporting.bytes)}.`}
+          `${exporting.fileName} ready · ${formatClock(exporting.seconds)} · ${formatBytes(exporting.bytes.byteLength)} · download started`}
         {exporting.kind === "failed" && `Export failed: ${exporting.message}`}
-      </p>
+      </div>
+      <div className="row">
+        <button
+          type="button"
+          disabled={exporting.kind === "running"}
+          onClick={() => void runExport()}
+        >
+          Export WAV
+        </button>
+        {exporting.kind === "done" && (
+          <button type="button" onClick={() => download(exporting.bytes, exporting.fileName)}>
+            Download again
+          </button>
+        )}
+      </div>
     </div>
   );
 }

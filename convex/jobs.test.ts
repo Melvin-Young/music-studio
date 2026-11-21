@@ -57,6 +57,16 @@ test("without GEMINI_API_KEY a submitted job ends failed with provider_unconfigu
   expect(await jobsOf(t, project)).toMatchObject(failed);
 });
 
+test("providerStatus reports whether a key is set without returning it", async () => {
+  const t = newBackend();
+  expect(await t.query(api.jobs.providerStatus, {})).toEqual({ configured: false });
+
+  vi.stubEnv("GEMINI_API_KEY", "test-key-not-real");
+  const status = await t.query(api.jobs.providerStatus, {});
+  expect(status).toEqual({ configured: true });
+  expect(JSON.stringify(status)).not.toContain("test-key-not-real");
+});
+
 test("a cancelled job stays cancelled and cannot be cancelled again", async () => {
   const t = newBackend();
   const { project, jobId } = await submitJob(t);

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FailureReason } from "../domain/jobs.ts";
 import { headVersion, toText } from "../domain/lyrics.ts";
-import type { WorkspaceJob } from "./data/repository.ts";
+import { Icon } from "./components/Icon.tsx";
+import type { ProjectRepository, WorkspaceJob } from "./data/repository.ts";
 import type { WorkspaceStore } from "./state/store.ts";
 import type { WorkspaceState } from "./state/workspace.ts";
 
@@ -28,11 +29,34 @@ const when = (time: number) =>
     minute: "2-digit",
   });
 
-export function SingTab({ store, state }: { store: WorkspaceStore; state: WorkspaceState }) {
+export function SingTab({
+  store,
+  state,
+  repo,
+  onRecordVocal,
+}: {
+  store: WorkspaceStore;
+  state: WorkspaceState;
+  repo: ProjectRepository;
+  onRecordVocal: () => void;
+}) {
   const [direction, setDirection] = useState("");
+  // Unknown until the backend answers; only a definite "not connected" earns the notice.
+  const [configured, setConfigured] = useState<boolean | null>(null);
   const head = headVersion(state.history);
   const lyrics = toText(head.snapshot).trim();
   const jobs = [...state.jobs].reverse();
+
+  useEffect(() => {
+    let live = true;
+    repo.providerStatus().then(
+      (status) => live && setConfigured(status.configured),
+      () => live && setConfigured(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [repo]);
 
   const versionLabel = (job: WorkspaceJob) => {
     const version = state.history.versions[job.lyricVersionId];
@@ -71,6 +95,14 @@ export function SingTab({ store, state }: { store: WorkspaceStore; state: Worksp
             ? "Write some lyrics first; the demo sings the current sheet."
             : "The demo sings the current sheet, exactly as it is now."}
         </p>
+        {configured === false && (
+          <div className="card unconnected">
+            <p>Song generation isn't connected yet. You can still record your own vocal.</p>
+            <button type="button" onClick={onRecordVocal}>
+              <Icon name="mic" /> Record your own vocal
+            </button>
+          </div>
+        )}
         <button type="submit" className="primary" disabled={lyrics === ""}>
           Generate a sung demo from these lyrics
         </button>

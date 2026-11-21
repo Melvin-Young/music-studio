@@ -159,6 +159,8 @@ export function createConvexRepository(pageOrigin: string): ProjectRepository {
       await client.mutation(api.jobs.cancel, input);
     },
 
+    providerStatus: () => client.query(api.jobs.providerStatus, {}),
+
     subscribe(projectId, listener) {
       return client.onUpdate(api.projects.get, { projectId }, (stored) => {
         if (stored !== null) listener(toWorkspace(stored, reachable));

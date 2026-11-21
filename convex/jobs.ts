@@ -11,11 +11,21 @@ import {
 import { err, ok, type Result } from "../src/domain/result";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx, mutation } from "./_generated/server";
+import { internalMutation, type MutationCtx, mutation, query } from "./_generated/server";
 import { findLyricVersion, loadProject, mintId, toJob } from "./model";
 import { vJobFailure, vJobId, vLyricVersionId, vProjectId } from "./validators";
 
 export type SubmitError = { kind: "lyric-version-not-found"; lyricVersionId: LyricVersionId };
+
+declare const process: { env: Record<string, string | undefined> };
+
+/** Mirrors the check `generation.run` makes, so the UI can say so before a futile submit. */
+export const providerStatus = query({
+  args: {},
+  handler: async (): Promise<{ configured: boolean }> => ({
+    configured: Boolean(process.env.GEMINI_API_KEY),
+  }),
+});
 
 async function applyEvent(
   ctx: MutationCtx,

@@ -195,6 +195,11 @@ export function LyricsTab({ store, state }: { store: WorkspaceStore; state: Work
             {order.length} {order.length === 1 ? "line" : "lines"}
           </span>
         </div>
+        {order.some((id) => (snapshot.lines[id]?.text ?? "") !== "") && (
+          <p className="hint sheet-hint">
+            Tap a word for rhymes. Tap ⋯ to edit, lock, or move a line.
+          </p>
+        )}
         <p className="visually-hidden" role="status">
           {message ?? ""}
         </p>
@@ -376,7 +381,7 @@ function LineRow(props: LineRowProps) {
   );
 }
 
-function ReadLine({ line, number, assistWord, onWord, onEdit }: LineRowProps) {
+function ReadLine({ line, number, selected, assistWord, onWord, onEdit }: LineRowProps) {
   return (
     <>
       {line.text === "" && (
@@ -396,15 +401,22 @@ function ReadLine({ line, number, assistWord, onWord, onEdit }: LineRowProps) {
           <span key={piece.start}>{piece.text}</span>
         ),
       )}
-      {line.text !== "" && !line.locked && (
-        <button
-          type="button"
-          className="word quiet edit-tail"
-          onClick={() => onEdit(line.text.length)}
-        >
-          <span className="visually-hidden">Edit line {number}</span>
-        </button>
-      )}
+      {line.text !== "" &&
+        !line.locked &&
+        (selected ? (
+          <button type="button" className="edit-chip" onClick={() => onEdit(line.text.length)}>
+            <Icon name="edit" /> Edit
+            <span className="visually-hidden"> line {number}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="word quiet edit-tail"
+            onClick={() => onEdit(line.text.length)}
+          >
+            <span className="visually-hidden">Edit line {number}</span>
+          </button>
+        ))}
     </>
   );
 }
@@ -487,6 +499,8 @@ function LineMenu({
   number,
   isFirst,
   isLast,
+  onEdit,
+  onToggleLock,
   onDuplicate,
   onMove,
   onDelete,
@@ -497,6 +511,19 @@ function LineMenu({
   return (
     <fieldset className="line-menu">
       <legend className="visually-hidden">Line {number} options</legend>
+      <button
+        type="button"
+        disabled={line.locked}
+        onClick={() => {
+          onToggleMenu();
+          onEdit();
+        }}
+      >
+        Edit
+      </button>
+      <button type="button" onClick={onToggleLock}>
+        {line.locked ? "Unlock line" : "Lock line"}
+      </button>
       <button type="button" onClick={onDuplicate}>
         Duplicate
       </button>

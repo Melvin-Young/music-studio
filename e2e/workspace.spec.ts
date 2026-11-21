@@ -100,7 +100,15 @@ async function exportWav(page: Page, title: string) {
   await page.getByRole("button", { name: "Export WAV" }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe(`${title}.wav`);
-  await expect(page.getByText(/Exported \d+:\d\d of audio/)).toBeVisible();
+  const file = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  await expect(
+    page.getByText(
+      new RegExp(`^${file}\\.wav ready · \\d+:\\d\\d · [\\d.]+ (MB|kB) · download started$`),
+    ),
+  ).toBeVisible();
+  const again = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download again" }).click();
+  expect((await again).suggestedFilename()).toBe(`${title}.wav`);
   return download;
 }
 
@@ -120,20 +128,35 @@ test("a song survives a full writing session and opens again from Convex", async
     await page.getByRole("textbox", { name: `Line ${i + 1}` }).pressSequentially(text);
     if (i < LYRICS.length - 1) await page.keyboard.press("Enter");
   }
+  await page.getByRole("button", { name: "Line 1 options" }).click();
+  await page
+    .getByRole("group", { name: "Line 1 options" })
+    .getByRole("button", { name: "Edit" })
+    .click();
+  await expect(page.getByRole("textbox", { name: "Line 1" })).toBeFocused();
   await page.getByRole("button", { name: "Lock line 2" }).click();
   await expect(page.getByRole("button", { name: "Lock line 2" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(page.getByRole("button", { name: "Edit line 1" })).toBeAttached();
+  await expect(page.getByRole("button", { name: "Edit line 1" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit line 2" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Line 2" })).toHaveCount(0);
   await expect(saved(page)).toBeVisible();
+  await expect(
+    page.getByText("Tap a word for rhymes. Tap ⋯ to edit, lock, or move a line."),
+  ).toBeVisible();
   await shot(page, "lyrics");
 
   await line(page, 1).getByRole("button", { name: "city", exact: true }).click();
   const assist = page.getByRole("region", { name: "Assist for city" });
-  await expect(assist.getByText(/syllables/)).toBeVisible({ timeout: 20_000 });
+  await expect(assist.getByText(/^Line: \d+ syllables$/)).toBeVisible({ timeout: 20_000 });
+  await assist.getByRole("button", { name: "Rhythm" }).click();
+  await expect(
+    assist.getByRole("img", { name: /^Bar 1: The (on|after) \d, city (on|after) \d/ }).first(),
+  ).toBeVisible();
+  await shot(page, "assist-rhythm");
+  await assist.getByRole("button", { name: "Rhymes" }).click();
   const perfect = around(assist, page.getByRole("heading", { name: "Perfect", exact: true }));
   const rhyme = perfect.getByRole("button").first();
   const rhymeWord = (await rhyme.textContent()) ?? "";
@@ -161,7 +184,7 @@ test("a song survives a full writing session and opens again from Convex", async
   await audition.click();
   await expect(audition).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(`Audition: ${backing.title}`)).toBeVisible();
-  await page.getByRole("button", { name: `Use this backing: ${backing.title}` }).click();
+  await page.getByRole("button", { name: `Use backing: ${backing.title}` }).click();
   await expect(page.getByText("In use")).toBeVisible();
   await shot(page, "sounds");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
@@ -170,11 +193,12 @@ test("a song survives a full writing session and opens again from Convex", async
   await around(
     page,
     page.getByRole("button", { name: "Play take.wav" }),
-    page.getByRole("button", { name: "Keep this performance" }),
+    page.getByRole("button", { name: "Add to mix" }),
   )
-    .getByRole("button", { name: "Keep this performance" })
+    .getByRole("button", { name: "Add to mix" })
     .click();
   const take = page.getByRole("region", { name: "Take: take.wav" });
+  await expect(take).toContainText("Just added");
   await expect(take).toContainText("1.1");
   await take.getByRole("button", { name: "+1 beat" }).click();
   await take.getByRole("button", { name: "+1 beat" }).click();
@@ -186,6 +210,10 @@ test("a song survives a full writing session and opens again from Convex", async
   await expectExportedMix(await exportWav(page, title));
 
   await page.getByRole("tab", { name: "Sing" }).click();
+  await expect(
+    page.getByText("Song generation isn't connected yet. You can still record your own vocal."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record your own vocal" })).toBeVisible();
   await page.getByLabel("Direction: genre, mood, voice").fill(DIRECTION);
   await page.getByRole("button", { name: "Generate a sung demo from these lyrics" }).click();
   const job = page.getByRole("region", { name: "Demo request: Didn't finish" });

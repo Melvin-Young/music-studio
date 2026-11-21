@@ -48,7 +48,7 @@ export function SoundsTab({ store, state }: { store: WorkspaceStore; state: Work
                       <span className="card-title">{backing.title}</span>
                       <br />
                       <span className="meta">
-                        {backing.bpm} bpm · {GENRE_LABEL[backing.genre]}
+                        {backing.bpm} bpm
                         {auditioning && playing.loading ? " · preparing…" : ""}
                       </span>
                     </span>
@@ -58,7 +58,7 @@ export function SoundsTab({ store, state }: { store: WorkspaceStore; state: Work
                   ) : (
                     <button
                       type="button"
-                      aria-label={`Use this backing: ${backing.title}`}
+                      aria-label={`Use backing: ${backing.title}`}
                       onClick={() =>
                         store.dispatch({
                           kind: "mix",
@@ -66,7 +66,7 @@ export function SoundsTab({ store, state }: { store: WorkspaceStore; state: Work
                         })
                       }
                     >
-                      Use this backing
+                      Use backing
                     </button>
                   )}
                 </div>

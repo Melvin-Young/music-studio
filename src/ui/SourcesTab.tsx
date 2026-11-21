@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import { PPQ, tick } from "../domain/ids.ts";
+import { PPQ, type TakeId, tick } from "../domain/ids.ts";
 import { bpmOf, playSource, stop, transport } from "./audio/engine.ts";
 import { Icon } from "./components/Icon.tsx";
 import type { WorkspaceAudioSource } from "./data/repository.ts";
@@ -14,20 +14,21 @@ export function SourcesTab({
   store,
   state,
   recorder,
+  onAddedToMix,
 }: {
   store: WorkspaceStore;
   state: WorkspaceState;
   recorder: Recorder;
+  onAddedToMix: (takeId: TakeId) => void;
 }) {
   const [note, setNote] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const playing = useSyncExternalStore(transport.subscribe, transport.getState);
   const sources = [...state.sources].reverse();
   const recording = recorder.status.kind === "recording";
+  const mixPlaying = playing.target?.kind === "mix";
 
-  const keep = (source: WorkspaceAudioSource) => {
-    // Lands at the playhead while the mix plays, otherwise at bar 1.
-    const mixPlaying = playing.target?.kind === "mix";
+  const addToMix = (source: WorkspaceAudioSource) => {
     const bpm = bpmOf(state.mix.backingId);
     const at = mixPlaying ? tick(sixteenths(transport.position(), bpm)) : tick(0);
     store.dispatch({
@@ -39,7 +40,8 @@ export function SourcesTab({
         lengthFrames: source.lengthFrames,
       },
     });
-    store.dispatch({ kind: "navigate", tab: "mix" });
+    const added = store.getState().mix.takes.at(-1);
+    if (added) onAddedToMix(added.id);
   };
 
   return (
@@ -154,9 +156,15 @@ export function SourcesTab({
                 </div>
               </div>
             </div>
-            <button type="button" onClick={() => keep(source)}>
-              Keep this performance
-            </button>
+            <div className="add-to-mix">
+              <button type="button" onClick={() => addToMix(source)}>
+                Add to mix
+              </button>
+              <span className="meta">
+                Uses your original recording, untouched.{" "}
+                {mixPlaying ? "Starts where the mix is playing." : "Starts at bar 1."}
+              </span>
+            </div>
           </div>
         ) : (
           <div className="card" key={source.id}>

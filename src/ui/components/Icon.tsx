@@ -8,6 +8,7 @@ const PATHS = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   close: "M6 6l12 12M18 6 6 18",
   mic: "M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3",
+  edit: "M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4",
   list: "M5 7h14M5 12h14M5 17h9",
 } as const;
 

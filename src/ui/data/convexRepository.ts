@@ -13,16 +13,14 @@ import type {
 type StoredWorkspace = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
 /**
- * The local backend hands out URLs on the host it was configured with. A phone reaching the
- * page over the tailnet cannot resolve that host, but the backend listens on every interface,
- * so the same port on the page's own host reaches it.
+ * The page reaches Convex through the dev server's proxy on its own origin, which works from
+ * any host and over HTTPS. The backend still hands out file URLs on the address it was
+ * configured with, so those keep their path and move to the page origin.
  */
-export function reachableFrom(pageHostname: string): (url: string) => string {
-  if (pageHostname === "localhost" || pageHostname === "127.0.0.1") return (url) => url;
+function onOrigin(pageOrigin: string): (url: string) => string {
   return (raw) => {
-    const url = new URL(raw);
-    url.hostname = pageHostname;
-    return url.href;
+    const { pathname, search } = new URL(raw);
+    return new URL(`${pathname}${search}`, pageOrigin).href;
   };
 }
 
@@ -63,13 +61,10 @@ function parseUploadResponse(body: unknown): Id<"_storage"> {
   throw new Error("upload response carried no storageId");
 }
 
-/** The workspace's repository over the Convex deployment at `deploymentUrl`. */
-export function createConvexRepository(
-  deploymentUrl: string,
-  pageHostname: string,
-): ProjectRepository {
-  const reachable = reachableFrom(pageHostname);
-  const client = new ConvexClient(new URL(reachable(deploymentUrl)).origin);
+/** The workspace's repository over the Convex deployment proxied at `pageOrigin`. */
+export function createConvexRepository(pageOrigin: string): ProjectRepository {
+  const reachable = onOrigin(pageOrigin);
+  const client = new ConvexClient(pageOrigin);
 
   return {
     async listProjects() {

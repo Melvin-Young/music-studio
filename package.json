@@ -14,7 +14,9 @@
     "test": "vitest run --passWithNoTests",
     "e2e": "playwright test",
     "convex:dev": "CONVEX_AGENT_MODE=anonymous convex dev",
-    "convex:once": "CONVEX_AGENT_MODE=anonymous convex dev --once"
+    "convex:once": "CONVEX_AGENT_MODE=anonymous convex dev --once",
+    "phone:serve": "tailscale serve --bg --https=8443 http://127.0.0.1:5173",
+    "phone:off": "tailscale serve --https=8443 off"
   },
   "dependencies": {
     "cmu-pronouncing-dictionary": "^3.0.0",

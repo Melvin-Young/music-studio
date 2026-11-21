@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LineId, LyricVersionId } from "./ids";
+import type { LineId, LyricVersionId, SourceId } from "./ids";
 import {
   applyCommand,
   commit,
@@ -89,6 +89,53 @@ describe("applyCommand", () => {
       apply(sheet, { kind: "insertLines", afterLineId: null, text: "a" }, ids),
     );
     expect(toText(snapshot)).toBe("a\nb");
+  });
+
+  it("inserts a source's lines, each referring to exactly the characters it came from", () => {
+    const ids = idGen();
+    const sheet = fromText("mine", ids.lineId);
+    const sourceId = "note-1" as SourceId;
+    const note = "neon rain 🌧️\r\n\non the glass\rof a ¿café?";
+    const { snapshot } = unwrap(
+      apply(sheet, { kind: "insertLines", afterLineId: null, text: note, sourceId }, ids),
+    );
+    const inserted = snapshot.order.slice(0, 4).map((id) => snapshot.lines[id]);
+    expect(inserted.map((line) => line?.text)).toEqual([
+      "neon rain 🌧️",
+      "",
+      "on the glass",
+      "of a ¿café?",
+    ]);
+    for (const line of inserted) {
+      if (line?.text === "") {
+        expect(line.sourceRefs).toEqual([]);
+        continue;
+      }
+      const [ref] = line?.sourceRefs ?? [];
+      const range = ref?.range && "startChar" in ref.range ? ref.range : undefined;
+      expect(ref?.sourceId).toBe(sourceId);
+      expect(note.slice(range?.startChar, range?.endChar)).toBe(line?.text);
+    }
+    expect(snapshot.lines[lineIdAt(snapshot, 4)]?.sourceRefs).toEqual([]);
+  });
+
+  it("keeps a sourced line's origin when its text is edited", () => {
+    const ids = idGen();
+    const sourceId = "note-1" as SourceId;
+    const inserted = unwrap(
+      apply(
+        fromText("", ids.lineId),
+        { kind: "insertLines", afterLineId: null, text: "neon rain", sourceId },
+        ids,
+      ),
+    ).snapshot;
+    const lineId = lineIdAt(inserted, 0);
+    const { snapshot } = unwrap(
+      apply(inserted, { kind: "setLineText", lineId, text: "neon rain falls" }, ids),
+    );
+    expect(snapshot.lines[lineId]?.sourceRefs).toEqual([
+      { sourceId, range: { startChar: 0, endChar: 9 } },
+    ]);
   });
 
   it("rejects a line break inside a single line's text", () => {
@@ -315,6 +362,19 @@ describe("history", () => {
     h = unwrap(commit(h, { kind: "setLocked", lineId: second, locked: true }, 100, ids));
     h = type(ids, h, lineId, [["abc", 200]]);
     expect(undoSteps(h)).toBe(3);
+  });
+
+  it("one undo removes every line inserted from a source", () => {
+    const { ids, history, lineId } = start("mine");
+    const command: LyricCommand = {
+      kind: "insertLines",
+      afterLineId: lineId,
+      text: "neon rain\non the glass",
+      sourceId: "note-1" as SourceId,
+    };
+    const inserted = unwrap(commit(history, command, 0, ids));
+    expect(headText(inserted)).toBe("mine\nneon rain\non the glass");
+    expect(headText(unwrap(undo(inserted)))).toBe("mine");
   });
 
   it("undo then redo returns to the same text", () => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ProjectId, TakeId } from "../domain/ids.ts";
-import { updateLiveMix } from "./audio/engine.ts";
+import type { ProjectId, SourceId, TakeId } from "../domain/ids.ts";
+import type { SourceRef } from "../domain/sources.ts";
+import { playSource, updateLiveMix } from "./audio/engine.ts";
 import { Icon } from "./components/Icon.tsx";
 import { Dock } from "./Dock.tsx";
 import type { ProjectRepository, ProjectSummary, WorkspaceAudioSource } from "./data/repository.ts";
@@ -48,11 +49,14 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
   const { projectId, tab, selectedLineId, mix } = state;
   // Mix highlights the take just added from Sources, once; leaving Mix forgets it.
   const [addedTakeId, setAddedTakeId] = useState<TakeId | null>(null);
+  // Sources highlights the source a lyric line came from; leaving Sources forgets it.
+  const [shownSourceId, setShownSourceId] = useState<SourceId | null>(null);
 
   useEffect(() => writeView(projectId, { tab, selectedLineId }), [projectId, tab, selectedLineId]);
 
   useEffect(() => {
     if (tab !== "mix") setAddedTakeId(null);
+    if (tab !== "sources") setShownSourceId(null);
   }, [tab]);
 
   useEffect(() => {
@@ -68,6 +72,16 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
   }, [store]);
 
   const navigate = (next: Tab) => store.dispatch({ kind: "navigate", tab: next });
+
+  const showSource = (ref: SourceRef) => {
+    const source = state.sources.find((s) => s.id === ref.sourceId);
+    if (!source) return;
+    setShownSourceId(source.id);
+    navigate("sources");
+    if (source.kind === "audio" && ref.range && "start" in ref.range) {
+      void playSource(source, ref.range);
+    }
+  };
 
   return (
     <div className="workspace">
@@ -93,12 +107,13 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
           </div>
         )}
         <TabPanel tab={tab}>
-          {tab === "lyrics" && <LyricsTab store={store} state={state} />}
+          {tab === "lyrics" && <LyricsTab store={store} state={state} onShowSource={showSource} />}
           {tab === "sources" && (
             <SourcesTab
               store={store}
               state={state}
               recorder={recorder}
+              shownSourceId={shownSourceId}
               onAddedToMix={(takeId) => {
                 setAddedTakeId(takeId);
                 navigate("mix");

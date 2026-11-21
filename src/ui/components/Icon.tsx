@@ -10,6 +10,8 @@ const PATHS = {
   mic: "M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3",
   edit: "M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4",
   list: "M5 7h14M5 12h14M5 17h9",
+  source:
+    "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1",
 } as const;
 
 export type IconName = keyof typeof PATHS;

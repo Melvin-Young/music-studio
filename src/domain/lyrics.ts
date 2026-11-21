@@ -1,4 +1,4 @@
-import type { LineId, LyricVersionId } from "./ids";
+import type { LineId, LyricVersionId, SourceId } from "./ids";
 import { err, ok, type Result } from "./result";
 import type { SourceRef } from "./sources";
 
@@ -40,8 +40,11 @@ export interface LyricVersion {
 /** `fromLineId`..`toLineId` name an inclusive contiguous range in sheet order. */
 export type LyricCommand =
   | { kind: "setLineText"; lineId: LineId; text: string }
-  /** `afterLineId: null` inserts at the top. */
-  | { kind: "insertLines"; afterLineId: LineId | null; text: string }
+  /**
+   * `afterLineId: null` inserts at the top. With `sourceId`, `text` is that source's whole text
+   * and each non-empty inserted line refers to the characters it came from.
+   */
+  | { kind: "insertLines"; afterLineId: LineId | null; text: string; sourceId?: SourceId }
   | { kind: "deleteLines"; lineIds: LineId[] }
   | { kind: "moveLines"; fromLineId: LineId; toLineId: LineId; afterLineId: LineId | null }
   /** Copies land directly after the range, unlocked. */
@@ -75,6 +78,17 @@ const LINE_BREAK = /\r\n?|\n/;
 
 /** The one normalisation: CRLF and lone CR line endings become LF. */
 const splitLines = (text: string): string[] => text.split(LINE_BREAK);
+
+/** `splitLines`, with each line's UTF-16 range in `text`. */
+const splitLinesWithRanges = (text: string): { text: string; startChar: number }[] => {
+  let startChar = 0;
+  return splitLines(text).map((line) => {
+    const at = startChar;
+    startChar += line.length;
+    startChar += text.startsWith("\r\n", startChar) ? 2 : 1;
+    return { text: line, startChar: at };
+  });
+};
 
 const newLine = (id: LineId, text: string): LyricLine => ({
   id,
@@ -188,7 +202,13 @@ export function applyCommand(
     case "insertLines": {
       const index = insertionIndex(snapshot, command.afterLineId);
       if (!index.ok) return index;
-      const inserted = splitLines(command.text).map((text) => newLine(newLineId(), text));
+      const { sourceId } = command;
+      const inserted = splitLinesWithRanges(command.text).map(({ text, startChar }) => {
+        const line = newLine(newLineId(), text);
+        if (sourceId === undefined || text === "") return line;
+        const range = { startChar, endChar: startChar + text.length };
+        return { ...line, sourceRefs: [{ sourceId, range }] };
+      });
       return ok({
         snapshot: withInserted(snapshot, index.value, inserted),
         reason: { kind: "insert" },

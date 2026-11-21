@@ -4,6 +4,7 @@ import { frameCount, type PcmBuffer } from "../../audio/pcm.ts";
 import { decodeWav } from "../../audio/wav.ts";
 import { type BackingId, dbToGain, type SourceId, ticksToSeconds } from "../../domain/ids.ts";
 import type { Mix, Take } from "../../domain/mix.ts";
+import type { FrameRange } from "../../domain/sources.ts";
 import type { WorkspaceAudioSource } from "../data/repository.ts";
 import { renderBacking, renderPreview } from "./audioWorker.ts";
 
@@ -190,15 +191,18 @@ async function begin(target: PlayTarget, prepare: (ctx: AudioContext) => Promise
   }
 }
 
-function playBuffer(ctx: AudioContext, buffer: AudioBuffer, gain = 1): number {
+/** Plays `buffer`, or only `span` of it (seconds), and returns how long that lasts. */
+function playBuffer(
+  ctx: AudioContext,
+  buffer: AudioBuffer,
+  span = { offset: 0, length: buffer.duration },
+): number {
   const node = ctx.createBufferSource();
   node.buffer = buffer;
-  const level = ctx.createGain();
-  level.gain.value = gain;
-  node.connect(level).connect(ctx.destination);
-  node.start(ctx.currentTime + SCHEDULE_AHEAD);
+  node.connect(ctx.destination);
+  node.start(ctx.currentTime + SCHEDULE_AHEAD, span.offset, span.length);
   nodes.push(node);
-  return buffer.duration;
+  return span.length;
 }
 
 export function audition(backingId: BackingId) {
@@ -208,10 +212,14 @@ export function audition(backingId: BackingId) {
   });
 }
 
-export function playSource(source: WorkspaceAudioSource) {
+/** Plays the whole recording, or just `range` of it, e.g. where a lyric line came from. */
+export function playSource(source: WorkspaceAudioSource, range?: FrameRange) {
   return begin({ kind: "source", sourceId: source.id }, async (ctx) => {
     const buffer = toAudioBuffer(ctx, await loadSource(source));
-    return () => playBuffer(ctx, buffer);
+    if (!range) return () => playBuffer(ctx, buffer);
+    const offset = Math.min(range.start / source.sampleRate, buffer.duration);
+    const end = Math.min(range.end / source.sampleRate, buffer.duration);
+    return () => playBuffer(ctx, buffer, { offset, length: Math.max(0, end - offset) });
   });
 }
 

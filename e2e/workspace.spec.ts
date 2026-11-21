@@ -261,3 +261,54 @@ test("a song survives a full writing session and opens again from Convex", async
   await fresh.context().close();
   expect(errors).toEqual([]);
 });
+
+test("words used from a text note stay linked to the note after a reload", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await startSong(page, `Fog ${Date.now()}`);
+
+  await page.getByRole("tab", { name: "Sources" }).click();
+  await page
+    .getByRole("textbox", { name: "Text note" })
+    .fill("neon rain on the glass\nyour name in the fog");
+  await page.getByRole("button", { name: "Add text note" }).click();
+  const note = page
+    .getByRole("region", { name: "Text note" })
+    .filter({ hasText: "neon rain on the glass" });
+  await note.getByRole("button", { name: "Use these words" }).click();
+
+  await expect(page.getByRole("tab", { name: "Lyrics" })).toHaveAttribute("aria-selected", "true");
+  await expect(line(page, 1)).toContainText("neon rain on the glass");
+  await expect(line(page, 2)).toContainText("your name in the fog");
+  await expect(page.getByRole("button", { name: "Where line 1 came from" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Where line 2 came from" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Where line 3 came from" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(sheet(page).locator(":scope > li")).toHaveCount(1);
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(line(page, 2)).toContainText("your name in the fog");
+
+  await page.getByRole("button", { name: "Line 1 options" }).click();
+  await page
+    .getByRole("group", { name: "Line 1 options" })
+    .getByRole("button", { name: "Edit" })
+    .click();
+  await page.getByRole("textbox", { name: "Line 1" }).pressSequentially(" again");
+  await expect(saved(page)).toBeVisible();
+  await page.reload();
+
+  await expect(line(page, 1)).toContainText("neon rain on the glass again");
+  await page.getByRole("button", { name: "Where line 1 came from" }).click();
+  const origin = page.getByRole("region", { name: "Origin of line 1" });
+  await expect(origin).toContainText('From text "neon rain on the glass"');
+  await shot(page, "origin-marker");
+
+  await origin.getByRole("button", { name: "Show source" }).click();
+  await expect(page.getByRole("tab", { name: "Sources" })).toHaveAttribute("aria-selected", "true");
+  await expect(note).toHaveAttribute("data-shown", "true");
+  await expect(note).toContainText("From your lyrics");
+  await shot(page, "show-source");
+  expect(errors).toEqual([]);
+});

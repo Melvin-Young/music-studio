@@ -7,8 +7,10 @@ import {
   type LyricCommand,
   type LyricLine,
 } from "../../domain/lyrics.ts";
+import { describeSourceRef, type SourceRef } from "../../domain/sources.ts";
 import type { Meter } from "../../prosody/types.ts";
 import { Icon } from "../components/Icon.tsx";
+import type { WorkspaceSource } from "../data/repository.ts";
 import { warmProsody } from "../prosody/prosodyClient.ts";
 import type { WorkspaceStore } from "../state/store.ts";
 import type { WorkspaceState } from "../state/workspace.ts";
@@ -37,11 +39,20 @@ const errorText = (error: EditError, lineNumber: (id: LineId) => number): string
   }
 };
 
-export function LyricsTab({ store, state }: { store: WorkspaceStore; state: WorkspaceState }) {
+export function LyricsTab({
+  store,
+  state,
+  onShowSource,
+}: {
+  store: WorkspaceStore;
+  state: WorkspaceState;
+  onShowSource: (ref: SourceRef) => void;
+}) {
   const snapshot = headVersion(state.history).snapshot;
   const order = snapshot.order;
   const [editing, setEditing] = useState<{ lineId: LineId; caret: number } | null>(null);
   const [menuFor, setMenuFor] = useState<LineId | null>(null);
+  const [originFor, setOriginFor] = useState<LineId | null>(null);
   const [assistTarget, setAssistTarget] = useState<AssistTarget | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const sheetRef = useRef<HTMLOListElement>(null);
@@ -222,6 +233,8 @@ export function LyricsTab({ store, state }: { store: WorkspaceStore; state: Work
                 selected={state.selectedLineId === id}
                 editingCaret={editing?.lineId === id ? editing.caret : null}
                 menuOpen={menuFor === id}
+                originOpen={originFor === id}
+                sources={state.sources}
                 assistWord={liveTarget?.lineId === id ? liveTarget : null}
                 onEdit={(caret) => startEditing(line, caret)}
                 onStopEditing={() =>
@@ -233,6 +246,8 @@ export function LyricsTab({ store, state }: { store: WorkspaceStore; state: Work
                 onRemoveEmpty={() => removeEmptyLine(line)}
                 onToggleLock={() => run({ kind: "setLocked", lineId: id, locked: !line.locked })}
                 onToggleMenu={() => setMenuFor((current) => (current === id ? null : id))}
+                onToggleOrigin={() => setOriginFor((current) => (current === id ? null : id))}
+                onShowSource={onShowSource}
                 onWord={(start, end) => openAssist(line, start, end)}
                 onDuplicate={() => run({ kind: "duplicateLines", fromLineId: id, toLineId: id })}
                 onMove={(delta) => move(line, delta)}
@@ -298,6 +313,8 @@ interface LineRowProps {
   selected: boolean;
   editingCaret: number | null;
   menuOpen: boolean;
+  originOpen: boolean;
+  sources: WorkspaceSource[];
   assistWord: AssistTarget | null;
   onEdit: (caret?: number) => void;
   onStopEditing: () => void;
@@ -307,6 +324,8 @@ interface LineRowProps {
   onRemoveEmpty: () => void;
   onToggleLock: () => void;
   onToggleMenu: () => void;
+  onToggleOrigin: () => void;
+  onShowSource: (ref: SourceRef) => void;
   onWord: (start: number, end: number) => void;
   onDuplicate: () => void;
   onMove: (delta: -1 | 1) => void;
@@ -376,12 +395,22 @@ function LineRow(props: LineRowProps) {
           <span className="visually-hidden">Line {number} options</span>
         </button>
       </div>
+      {props.originOpen && <LineOrigin {...props} />}
       {menuOpen && <LineMenu {...props} />}
     </li>
   );
 }
 
-function ReadLine({ line, number, selected, assistWord, onWord, onEdit }: LineRowProps) {
+function ReadLine({
+  line,
+  number,
+  selected,
+  assistWord,
+  originOpen,
+  onWord,
+  onEdit,
+  onToggleOrigin,
+}: LineRowProps) {
   return (
     <>
       {line.text === "" && (
@@ -400,6 +429,17 @@ function ReadLine({ line, number, selected, assistWord, onWord, onEdit }: LineRo
         ) : (
           <span key={piece.start}>{piece.text}</span>
         ),
+      )}
+      {line.sourceRefs.length > 0 && (
+        <button
+          type="button"
+          className="origin-mark"
+          aria-expanded={originOpen}
+          onClick={onToggleOrigin}
+        >
+          <Icon name="source" />
+          <span className="visually-hidden">Where line {number} came from</span>
+        </button>
       )}
       {line.text !== "" &&
         !line.locked &&
@@ -434,6 +474,30 @@ function WordButton({
     <button type="button" className="word" aria-pressed={pressed} onClick={onClick}>
       {text}
     </button>
+  );
+}
+
+function LineOrigin({ line, number, sources, onShowSource }: LineRowProps) {
+  return (
+    <section className="line-origin" aria-label={`Origin of line ${number}`}>
+      {line.sourceRefs.map((ref) => {
+        const source = sources.find((s) => s.id === ref.sourceId);
+        return (
+          <div className="row" key={JSON.stringify(ref)}>
+            <span className="meta" style={{ flex: 1, minWidth: 0 }}>
+              {source
+                ? `From ${describeSourceRef(ref, source)}`
+                : "From a source that's no longer in this song"}
+            </span>
+            {source && (
+              <button type="button" onClick={() => onShowSource(ref)}>
+                Show source
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

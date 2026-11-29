@@ -1,19 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { shot, startSong, toneWav } from "./support.ts";
 
-const TAILNET_URL = new URL("https://<your-machine>.<your-tailnet>.ts.net:8443");
-
-test.use({ baseURL: TAILNET_URL.origin });
-
-test("a phone on the tailnet records, syncs, and uploads over HTTPS", async ({ page }) => {
-  const reachable = await fetch(TAILNET_URL).then(
-    (response) => response.ok,
-    () => false,
-  );
-  test.skip(!reachable, `${TAILNET_URL.origin} is not served; see docs/phone.md`);
-
-  // This browser runs on the backend's own machine, where 127.0.0.1:3210 would also answer, so
-  // the test proves the phone path by checking that every request stayed on the page origin.
+test("a phone records, syncs, and uploads through the app origin", async ({ page, baseURL }) => {
+  // Check that the phone never makes a direct request to the backend, including for media.
   const origins = new Set<string>();
   page.on("request", (request) => origins.add(new URL(request.url()).origin));
   page.on("websocket", (socket) => {
@@ -26,7 +15,7 @@ test("a phone on the tailnet records, syncs, and uploads over HTTPS", async ({ p
 
   await page.goto("/");
   expect(await page.evaluate("window.isSecureContext")).toBe(true);
-  await startSong(page, `Tailnet ${Date.now()}`);
+  await startSong(page, `Phone media ${Date.now()}`);
 
   await page.getByRole("button", { name: "Record", exact: true }).first().click();
   await expect(page.getByRole("button", { name: /Stop \d:\d\d/ })).toBeVisible();
@@ -52,8 +41,8 @@ test("a phone on the tailnet records, syncs, and uploads over HTTPS", async ({ p
   await page.getByRole("button", { name: "Play take.wav" }).click();
   expect((await fetched).status()).toBe(200);
   await expect(page.getByRole("button", { name: "Stop take.wav" })).toBeVisible();
-  await shot(page, "tailscale-sources");
+  await shot(page, "phone-media-sources");
 
-  expect([...origins]).toEqual([TAILNET_URL.origin]);
+  expect([...origins]).toEqual([baseURL]);
   expect(errors).toEqual([]);
 });

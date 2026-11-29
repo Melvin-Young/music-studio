@@ -16,3 +16,7 @@ Run `pnpm phone:off`, which runs `tailscale serve --https=8443 off`.
 That removes only the 8443 entry.
 Do not run `tailscale serve reset`, because it also removes every other Serve entry on the Mac.
 Check the result with `tailscale serve status`.
+
+## Run the automated phone tests
+
+Run `pnpm e2e` to start Playwright's own frontend on port 5174 and a temporary anonymous local Convex deployment. The frontend starts only after Convex confirms the deployment has no `*_API_KEY` variables. The tests cover phone recording and uploads through the app origin. Use the steps above to check Tailnet HTTPS on a physical phone.

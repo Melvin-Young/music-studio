@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const appUrl = "http://localhost:5173";
+const appPort = 5174;
+const appUrl = `http://127.0.0.1:${appPort}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -28,13 +29,13 @@ export default defineConfig({
       },
     },
   ],
-  // `convex dev --start` launches vite only after the first function push, so the app URL
-  // answering means both the frontend and the pushed Convex functions are ready.
+  // The launcher checks the isolated deployment before opening the frontend port.
   webServer: {
-    command: "pnpm convex:dev --start vite",
-    url: appUrl,
+    command: `node e2e/server.ts ${appPort}`,
+    wait: { stdout: /^E2E frontend ready\.$/m },
     gracefulShutdown: { signal: "SIGINT", timeout: 5_000 },
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
+    stdout: "pipe",
     timeout: 120_000,
   },
 });

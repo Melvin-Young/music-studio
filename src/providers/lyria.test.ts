@@ -53,7 +53,7 @@ const docSafetyError = {
 };
 
 describe("buildLyriaRequest", () => {
-  test("sends the lyrics with section tags, the direction, and a WAV response format", () => {
+  test("sends the lyrics with section tags, the direction, and an MP3 response format", () => {
     const request = buildLyriaRequest({
       lyrics: snapshot([
         ["Walking through the neon glow,", "Verse 1"],
@@ -77,7 +77,7 @@ describe("buildLyriaRequest", () => {
           "Length: about 150 seconds.\n\n" +
           "[Verse 1]\nWalking through the neon glow,\ncity lights reflect below,\n\n" +
           "[Chorus]\nWe are the echoes in the night,",
-        response_format: { type: "audio", mime_type: "audio/wav" },
+        response_format: { type: "audio", mime_type: "audio/mp3" },
       },
     });
   });

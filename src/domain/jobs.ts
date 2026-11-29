@@ -1,14 +1,16 @@
-import type { JobId, LyricVersionId, ProjectId } from "./ids";
+import type { JobId, LyricVersionId, ProjectId, TakeId } from "./ids";
+import type { LyricMatch } from "./lyricMatch";
 import { err, ok, type Result } from "./result";
 
 /** A job still queued or running this long after submission fails with `timeout`. */
-export const JOB_DEADLINE_MS = 180_000;
+export const JOB_DEADLINE_MS = 300_000;
 
 export type JobState = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
 export type FailureReason =
   | "provider_unconfigured"
   | "provider_error"
+  | "spending_limit"
   | "timeout"
   | "lyric_mismatch_rejected";
 
@@ -27,6 +29,15 @@ export interface JobFields {
   attempts: number;
   createdAt: number;
   deadlineAt: number;
+  interactionId?: string;
+  renderStartedAt?: number;
+  renderedAt?: number;
+  transcription?: { interactionId: string; startedAt: number; finishedAt: number };
+  take?: {
+    id: TakeId;
+    status: "needs_review" | "ready" | "accepted" | "rejected";
+    match: LyricMatch;
+  };
 }
 
 /** `StorageRef` names a stored result blob; the host narrows it to its own storage id type. */
@@ -83,6 +94,11 @@ const jobFields = (job: JobFields): JobFields => ({
   attempts: job.attempts,
   createdAt: job.createdAt,
   deadlineAt: job.deadlineAt,
+  ...(job.interactionId ? { interactionId: job.interactionId } : {}),
+  ...(job.renderStartedAt !== undefined ? { renderStartedAt: job.renderStartedAt } : {}),
+  ...(job.renderedAt !== undefined ? { renderedAt: job.renderedAt } : {}),
+  ...(job.take ? { take: job.take } : {}),
+  ...(job.transcription ? { transcription: job.transcription } : {}),
 });
 
 export function transition<StorageRef extends string>(

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { JobId } from "../src/domain/ids";
+import { matchLyrics } from "../src/domain/lyricMatch";
 import { api, internal } from "./_generated/api";
 import { type Backend, type ClientProject, createProject, newBackend } from "./test.setup";
 
@@ -12,6 +13,169 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+test("only one paid submission is claimed, and a receipt resumes without another reservation", async () => {
+  const t = newBackend();
+  const { jobId } = await submitJob(t);
+  expect(await t.mutation(internal.jobs.begin, { jobId })).not.toBeNull();
+  expect(await t.mutation(internal.jobs.begin, { jobId })).toBeNull();
+  await t.mutation(internal.jobs.recordInteraction, { jobId, interactionId: "synthetic-receipt" });
+  expect(await t.mutation(internal.jobs.begin, { jobId })).toMatchObject({
+    interactionId: "synthetic-receipt",
+  });
+  expect(await t.run((ctx) => ctx.db.query("generationBudget").unique())).toMatchObject({
+    reserved: 1,
+  });
+});
+
+test("a repeated client submission ID creates one job and one reservation", async () => {
+  const t = newBackend();
+  const project = await createProject(t, "synthetic moon");
+  const input = {
+    projectId: project.projectId,
+    lyricVersionId: project.history.headId,
+    direction: "folk",
+    requestId: "synthetic-request" as JobId,
+  };
+  expect(await t.mutation(api.jobs.submit, input)).toEqual(
+    await t.mutation(api.jobs.submit, input),
+  );
+  expect(await jobsOf(t, project)).toHaveLength(1);
+  await t.mutation(internal.jobs.begin, { jobId: input.requestId });
+  expect(await t.mutation(internal.jobs.begin, { jobId: input.requestId })).toBeNull();
+  expect(await t.run((ctx) => ctx.db.query("generationBudget").unique())).toMatchObject({
+    reserved: 1,
+  });
+});
+
+test("the 300th reservation is allowed and the 301st fails visibly without a call", async () => {
+  const t = newBackend();
+  await t.run((ctx) =>
+    ctx.db.insert("generationBudget", { name: "lyria", reserved: 299, rendered: 299 }),
+  );
+  const first = await submitJob(t);
+  const second = await submitJob(t);
+  expect(await t.mutation(internal.jobs.begin, { jobId: first.jobId })).not.toBeNull();
+  expect(await t.mutation(internal.jobs.begin, { jobId: second.jobId })).toBeNull();
+  expect(await jobsOf(t, second.project)).toMatchObject([
+    { state: "failed", attempts: 0, failure: { reason: "spending_limit" } },
+  ]);
+});
+
+test("locked mismatches become reviewable takes linked to the submitted version", async () => {
+  const t = newBackend();
+  const { project, jobId } = await submitJob(t);
+  const input = await t.mutation(internal.jobs.begin, { jobId });
+  if (!input) throw new Error("Missing input");
+  for (const line of Object.values(input.snapshot.lines)) line.locked = true;
+  const match = matchLyrics(input.snapshot, [{ text: "moon", start: 0, end: 1 }]);
+  const storageId = await t.run((ctx) => ctx.storage.store(new Blob(["synthetic MP3"])));
+  await t.mutation(internal.jobs.finish, {
+    jobId,
+    outcome: { kind: "succeed", resultStorageId: storageId, resultMimeType: "audio/mp3", match },
+  });
+  expect(await jobsOf(t, project)).toMatchObject([
+    {
+      state: "succeeded",
+      lyricVersionId: project.history.headId,
+      take: { status: "needs_review", match: { lockedMismatch: true } },
+    },
+  ]);
+  await t.mutation(api.jobs.review, { jobId, decision: "accepted" });
+  expect(await jobsOf(t, project)).toMatchObject([{ take: { status: "accepted" } }]);
+  await t.mutation(api.jobs.review, { jobId, decision: "rejected" });
+  expect(await jobsOf(t, project)).toMatchObject([{ take: { status: "rejected" } }]);
+});
+
+test("configured action persists the receipt, stores MP3, checks words, and never POSTs on replay", async () => {
+  vi.stubEnv("GEMINI_API_KEY", "synthetic-key");
+  const t = newBackend();
+  const { project, jobId } = await submitJob(t);
+  const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
+    const body = JSON.parse(String(options?.body ?? "{}"));
+    if (body.model === "lyria-3.5")
+      return new Response(
+        'data: {"event_type":"interaction.created","interaction":{"id":"synthetic-id"}}\n\n',
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    if (body.model === "gemini-3.5-transcribe") {
+      expect(body.generation_config.transcription_config.mode.timestamp_granularities).toEqual([
+        "word",
+      ]);
+      return Response.json({
+        status: "completed",
+        steps: [
+          {
+            content: [
+              {
+                annotations: ["hook", "la", "la", "la"].map((text, index) => ({
+                  type: "word_info",
+                  text,
+                  start_offset: `${index}s`,
+                  end_offset: `${index + 1}s`,
+                })),
+              },
+            ],
+          },
+        ],
+      });
+    }
+    expect((await jobsOf(t, project))?.[0]?.interactionId).toBe("synthetic-id");
+    return Response.json({
+      id: "synthetic-id",
+      status: "completed",
+      steps: [
+        {
+          type: "model_output",
+          content: [{ type: "audio", mime_type: "audio/mp3", data: btoa("synthetic MP3") }],
+        },
+      ],
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  await t.action(internal.generation.run, { jobId });
+  expect(await jobsOf(t, project)).toMatchObject([
+    { state: "succeeded", resultMimeType: "audio/mp3", take: { status: "ready" } },
+  ]);
+  const count = fetcher.mock.calls.length;
+  await t.action(internal.generation.run, { jobId });
+  expect(fetcher).toHaveBeenCalledTimes(count);
+});
+
+test("a transcription failure preserves audio but cannot silently pass lyric review", async () => {
+  vi.stubEnv("GEMINI_API_KEY", "synthetic-key");
+  const t = newBackend();
+  const { project, jobId } = await submitJob(t);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, options?: RequestInit) => {
+      const body = JSON.parse(String(options?.body ?? "{}"));
+      return body.model === "gemini-3.5-transcribe"
+        ? new Response("transcription unavailable", { status: 503 })
+        : Response.json({
+            id: "synthetic-id",
+            status: "completed",
+            steps: [
+              {
+                type: "model_output",
+                content: [{ type: "audio", mime_type: "audio/mp3", data: btoa("synthetic MP3") }],
+              },
+            ],
+          });
+    }),
+  );
+  await t.action(internal.generation.run, { jobId });
+  expect(await jobsOf(t, project)).toMatchObject([
+    {
+      state: "succeeded",
+      take: {
+        status: "needs_review",
+        match: { status: "unavailable", detail: "HTTP 503: transcription unavailable" },
+      },
+    },
+  ]);
 });
 
 async function submitJob(t: Backend): Promise<{ project: ClientProject; jobId: JobId }> {

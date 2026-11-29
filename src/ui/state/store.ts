@@ -105,6 +105,7 @@ export function createWorkspaceStore(
         return null;
       case "submitJob":
         await repo.submitJob({
+          requestId: write.requestId,
           projectId,
           lyricVersionId: write.lyricVersionId,
           direction: write.direction,
@@ -112,6 +113,9 @@ export function createWorkspaceStore(
         return null;
       case "cancelJob":
         await repo.cancelJob({ jobId: write.jobId });
+        return null;
+      case "reviewJob":
+        await repo.reviewJob({ jobId: write.jobId, decision: write.decision });
         return null;
       default: {
         const unreachable: never = write;

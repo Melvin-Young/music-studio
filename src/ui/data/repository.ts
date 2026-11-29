@@ -49,12 +49,14 @@ export interface ProjectRepository {
   updateMix(input: { projectId: ProjectId; mix: Mix }): Promise<void>;
 
   submitJob(input: {
+    requestId?: JobId;
     projectId: ProjectId;
     lyricVersionId: LyricVersionId;
     direction: string;
   }): Promise<JobId>;
   /** A job that already finished stays as it is. */
   cancelJob(input: { jobId: JobId }): Promise<void>;
+  reviewJob(input: { jobId: JobId; decision: "accepted" | "rejected" }): Promise<void>;
   /** Whether the backend can generate singing; never exposes the key itself. */
   providerStatus(): Promise<{ configured: boolean }>;
 

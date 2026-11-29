@@ -17,6 +17,9 @@ import type * as projects from "../projects.js";
 import type * as sing from "../sing.js";
 import type * as singWriter from "../singWriter.js";
 import type * as sources from "../sources.js";
+import type * as sourcesProvider from "../sourcesProvider.js";
+import type * as sourcesWork from "../sourcesWork.js";
+import type * as sourcesWorkSchema from "../sourcesWorkSchema.js";
 import type * as validators from "../validators.js";
 
 import type {
@@ -35,6 +38,9 @@ declare const fullApi: ApiFromModules<{
   sing: typeof sing;
   singWriter: typeof singWriter;
   sources: typeof sources;
+  sourcesProvider: typeof sourcesProvider;
+  sourcesWork: typeof sourcesWork;
+  sourcesWorkSchema: typeof sourcesWorkSchema;
   validators: typeof validators;
 }>;
 

@@ -9,6 +9,7 @@ import type {
   WorkspaceJob,
   WorkspaceSource,
 } from "./repository.ts";
+import { sourcesRepository } from "./sourcesRepository.ts";
 
 type StoredWorkspace = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
@@ -75,6 +76,7 @@ export function createConvexRepository(pageOrigin: string): ProjectRepository {
   const client = new ConvexClient(pageOrigin);
 
   return {
+    sourceWork: sourcesRepository(client),
     async listProjects() {
       const projects = await client.query(api.projects.list, {});
       return projects.map(({ id, title, createdAt, updatedAt }) => ({
@@ -132,7 +134,7 @@ export function createConvexRepository(pageOrigin: string): ProjectRepository {
 
     addTextSource: (input) => client.mutation(api.sources.addText, input),
 
-    async addAudioSource({ projectId, bytes, mimeType, sampleRate, lengthFrames, label }) {
+    async addAudioSource({ projectId, bytes, mimeType, sampleRate, lengthFrames, label, peaks }) {
       const uploadUrl = await client.mutation(api.sources.generateUploadUrl, {});
       const response = await fetch(reachable(uploadUrl), {
         method: "POST",
@@ -146,6 +148,7 @@ export function createConvexRepository(pageOrigin: string): ProjectRepository {
         storageId,
         sampleRate,
         lengthFrames,
+        ...(peaks ? { peaks } : {}),
         mimeType,
         label,
       });

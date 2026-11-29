@@ -56,6 +56,7 @@ export type Write = { seq: number } & (
       mimeType: string;
       sampleRate: number;
       lengthFrames: SampleFrame;
+      peaks?: number[];
       label: string;
     }
   | { kind: "submitJob"; lyricVersionId: LyricVersionId; direction: string; requestId?: JobId }
@@ -104,7 +105,13 @@ export type MixEdit =
   | ArrangementEdit
   | { kind: "setBacking"; backingId: BackingId | null }
   | { kind: "setBackingGain"; gainDb: Db }
-  | { kind: "addTake"; sourceId: SourceId; startTick: Tick; lengthFrames: SampleFrame }
+  | {
+      kind: "addTake";
+      sourceId: SourceId;
+      startTick: Tick;
+      lengthFrames: SampleFrame;
+      trimStart?: SampleFrame;
+    }
   | { kind: "nudgeTake"; takeId: TakeId; deltaTicks: number }
   | { kind: "setTakeGain"; takeId: TakeId; gainDb: Db }
   | { kind: "setTakeMuted"; takeId: TakeId; muted: boolean }
@@ -119,6 +126,7 @@ export type WorkspaceAction =
   | { kind: "undoBacking" }
   | { kind: "write"; write: WriteBody }
   | { kind: "server"; workspace: ProjectWorkspace }
+  | { kind: "sourceDraftReviewed"; base: LyricVersionId; workspace: ProjectWorkspace }
   | { kind: "sendStarted" }
   | { kind: "sendSucceeded" }
   | { kind: "sendFailed"; reason: string; retryAt: number }
@@ -284,7 +292,7 @@ function applyMixEdit(mix: Mix, edit: MixEdit, newId: () => string): Mix {
             id: newId() as TakeId,
             sourceId: edit.sourceId,
             startTick: edit.startTick,
-            trimStart: 0 as SampleFrame,
+            trimStart: edit.trimStart ?? (0 as SampleFrame),
             trimEnd: edit.lengthFrames,
             gainDb: 0 as Db,
             muted: false,
@@ -434,6 +442,17 @@ export function reduce(state: WorkspaceState, action: WorkspaceAction, env: Env)
           0,
         ),
       );
+    case "sourceDraftReviewed":
+      if (
+        state.history.headId !== action.base ||
+        isPending(state, "commit") ||
+        isPending(state, "setHead")
+      )
+        return done(state);
+      return done({
+        ...adoptServer(state, action.workspace),
+        history: historyFrom(action.workspace),
+      });
     case "server":
       return done(adoptServer(state, action.workspace));
     case "sendStarted":

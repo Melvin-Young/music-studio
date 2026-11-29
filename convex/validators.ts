@@ -109,6 +109,7 @@ export const vSourceDoc = v.union(
     storageId: v.id("_storage"),
     sampleRate: v.number(),
     lengthFrames: vSampleFrame,
+    peaks: v.optional(v.array(v.number())),
     mimeType: v.string(),
     label: v.string(),
   }),

@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { sourcesWork } from "./sourcesWorkSchema";
 import {
   vJobDoc,
   vJobId,
@@ -26,6 +27,7 @@ export default defineSchema({
     error: v.optional(v.string()),
     acceptedVersionId: v.optional(vLyricVersionId),
   }).index("by_project", ["projectId"]),
+  sourcesWork,
   generationBudget: defineTable({
     name: v.literal("lyria"),
     reserved: v.number(),

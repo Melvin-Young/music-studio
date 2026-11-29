@@ -17,6 +17,7 @@ import type { FrameRange } from "../../domain/sources.ts";
 import type { WorkspaceAudioSource } from "../data/repository.ts";
 import { renderBacking, renderPreview } from "./audioWorker.ts";
 import { prepareVocal } from "./MixVocal.ts";
+import { decodeLargeWav } from "./sourcesDecode";
 
 /**
  * Compressed recordings decode at this fixed rate on every device, so a source's stored
@@ -36,7 +37,11 @@ export function audioContext(): AudioContext {
 const isWav = (mimeType: string) => /wav|wave/i.test(mimeType);
 
 export async function decodeRecording(bytes: ArrayBuffer, mimeType: string): Promise<PcmBuffer> {
-  if (isWav(mimeType)) {
+  if (isWav(mimeType) && bytes.byteLength >= 1024 * 1024) {
+    const decoded = await decodeLargeWav(bytes);
+    if ("pcm" in decoded) return decoded.pcm;
+    bytes = decoded.unsupported;
+  } else if (isWav(mimeType)) {
     try {
       return decodeWav(new Uint8Array(bytes));
     } catch {

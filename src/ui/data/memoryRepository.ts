@@ -247,7 +247,7 @@ export function createMemoryRepository(
       return id;
     },
 
-    async addAudioSource({ projectId, bytes, mimeType, sampleRate, lengthFrames, label }) {
+    async addAudioSource({ projectId, bytes, mimeType, sampleRate, lengthFrames, label, peaks }) {
       const entry = await find(projectId);
       if (!Number.isInteger(sampleRate) || sampleRate <= 0) {
         throw new Error(`invalid sample rate ${sampleRate}`);
@@ -261,6 +261,7 @@ export function createMemoryRepository(
         storageId,
         sampleRate,
         lengthFrames,
+        ...(peaks ? { peaks } : {}),
         mimeType,
         label,
         createdAt: Date.now(),

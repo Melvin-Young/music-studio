@@ -12,6 +12,19 @@ export interface LyricLine {
   sectionLabel: string | null;
 }
 
+/** Preserve the author's locked anchors while sequencing a proposed replacement. */
+export function withLockedLines<T extends { text: string }>(
+  snapshot: LyricSnapshot,
+  proposed: readonly T[],
+): (T | LyricLine)[] {
+  const ordered: (T | LyricLine)[] = [...proposed];
+  snapshot.order.forEach((id, index) => {
+    const line = snapshot.lines[id];
+    if (line?.locked) ordered.splice(Math.min(index, ordered.length), 0, line);
+  });
+  return ordered;
+}
+
 export interface LyricSnapshot {
   lines: Record<LineId, LyricLine>;
   /** The sheet, top to bottom. */
@@ -45,6 +58,13 @@ export type LyricCommand =
    * and each non-empty inserted line refers to the characters it came from.
    */
   | { kind: "insertLines"; afterLineId: LineId | null; text: string; sourceId?: SourceId }
+  | {
+      kind: "applySourceLines";
+      afterLineId: LineId | null;
+      draftId?: string;
+      proposalId?: string;
+      lines: { text: string; sourceRefs: SourceRef[] }[];
+    }
   | { kind: "deleteLines"; lineIds: LineId[] }
   | { kind: "moveLines"; fromLineId: LineId; toLineId: LineId; afterLineId: LineId | null }
   /** Copies land directly after the range, unlocked. */
@@ -212,6 +232,31 @@ export function applyCommand(
       return ok({
         snapshot: withInserted(snapshot, index.value, inserted),
         reason: { kind: "insert" },
+      });
+    }
+    case "applySourceLines": {
+      const inserted: LyricLine[] = [];
+      for (const entry of command.lines) {
+        const id = newLineId();
+        const checked = singleLineText(id, entry.text);
+        if (!checked.ok) return checked;
+        inserted.push({ ...newLine(id, entry.text), sourceRefs: entry.sourceRefs });
+      }
+      if (command.draftId) {
+        const ordered = withLockedLines(snapshot, inserted);
+        const lines = Object.fromEntries(ordered.map((line) => [line.id, line]));
+        return ok({
+          snapshot: { lines, order: ordered.map((line) => line.id) },
+          reason: { kind: "insert-suggestion", suggestionKind: command.draftId },
+        });
+      }
+      const index = insertionIndex(snapshot, command.afterLineId);
+      if (!index.ok) return index;
+      return ok({
+        snapshot: withInserted(snapshot, index.value, inserted),
+        reason: command.proposalId
+          ? { kind: "insert-suggestion", suggestionKind: command.proposalId }
+          : { kind: "insert" },
       });
     }
     case "deleteLines": {

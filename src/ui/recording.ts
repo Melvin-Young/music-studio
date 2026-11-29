@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { waveformPeaks } from "../audio/sourcesWaveform";
 import { sampleFrame, type Tick } from "../domain/ids.ts";
 import { audioContext, decodeRecording } from "./audio/engine.ts";
 import type { WorkspaceStore } from "./state/store.ts";
@@ -30,24 +31,31 @@ const timeLabel = (date: Date) =>
   date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 /** Decodes an imported or recorded file and queues it as a new audio source. */
+export async function recordingInput(blob: Blob, label: string) {
+  const mimeType = blob.type || "application/octet-stream";
+  const pcm = await decodeRecording(await blob.arrayBuffer(), mimeType);
+  return {
+    bytes: blob,
+    peaks: waveformPeaks(pcm),
+    mimeType,
+    sampleRate: pcm.sampleRate,
+    lengthFrames: sampleFrame(pcm.channels[0]?.length ?? 0),
+    label,
+  };
+}
+
 export async function addRecording(
   store: WorkspaceStore,
   blob: Blob,
   label: string,
   placement?: Tick,
 ) {
-  const mimeType = blob.type || "application/octet-stream";
-  const pcm = await decodeRecording(await blob.arrayBuffer(), mimeType);
   store.dispatch({
     kind: "write",
     write: {
       kind: "addAudio",
       ...(placement === undefined ? {} : { placement }),
-      bytes: blob,
-      mimeType,
-      sampleRate: pcm.sampleRate,
-      lengthFrames: sampleFrame(pcm.channels[0]?.length ?? 0),
-      label,
+      ...(await recordingInput(blob, label)),
     },
   });
 }

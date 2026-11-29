@@ -100,6 +100,7 @@ export function createWorkspaceStore(
           mimeType: write.mimeType,
           sampleRate: write.sampleRate,
           lengthFrames: write.lengthFrames,
+          ...(write.peaks ? { peaks: write.peaks } : {}),
           label: write.label,
         });
         if (write.placement !== undefined)

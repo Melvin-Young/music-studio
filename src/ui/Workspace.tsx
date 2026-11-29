@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ProjectId, SourceId, TakeId } from "../domain/ids.ts";
 import { playbackMix } from "../domain/MixArrangement.ts";
-import type { SourceRef } from "../domain/sources.ts";
+import type { FrameRange, SourceRef } from "../domain/sources.ts";
 import { playSource, resetTransport, updateLiveMix } from "./audio/engine.ts";
 import { Dock } from "./components/Dock.tsx";
 import { Icon } from "./components/Icon.tsx";
@@ -45,6 +45,7 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
   // Sources highlights the source a lyric line came from; leaving Sources forgets it.
   const [shownSourceId, setShownSourceId] = useState<SourceId | null>(null);
 
+  const [shownRange, setShownRange] = useState<FrameRange>();
   const [assistMode, setAssistMode] = useState<AssistMode>(() => readView(projectId).assistMode);
   useEffect(
     () => writeView(projectId, { tab, selectedLineId, assistMode }),
@@ -81,6 +82,7 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
     const source = state.sources.find((s) => s.id === ref.sourceId);
     if (!source) return;
     setShownSourceId(source.id);
+    setShownRange(ref.range && "start" in ref.range ? ref.range : undefined);
     navigate("sources");
     if (source.kind === "audio" && ref.range && "start" in ref.range) {
       void playSource(source, ref.range);
@@ -127,10 +129,12 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
         )}
         {tab === "sources" && (
           <SourcesTab
+            repo={repo}
             store={store}
             state={state}
             recorder={recorder}
             shownSourceId={shownSourceId}
+            shownRange={shownRange}
             onAddedToMix={(takeId) => {
               setAddedTakeId(takeId);
               navigate("mix");

@@ -13,6 +13,7 @@ export interface AudioSource {
   storageId: string;
   sampleRate: number;
   lengthFrames: SampleFrame;
+  peaks?: number[];
   mimeType: string;
   /** What the author sees, e.g. "voice memo" or the imported file name. */
   label: string;

@@ -13,6 +13,7 @@ import type { SingRepository } from "./singRepository";
  * `memoryRepository.ts` is the in-process fake the store tests run against.
  */
 export interface ProjectRepository extends SingRepository {
+  sourceWork?: import("./sourcesRepository.ts").SourcesRepository;
   listProjects(): Promise<ProjectSummary[]>;
   /** `initialVersion` is the client-built root of the lyric history (`createHistory`). */
   createProject(input: { title: string; initialVersion: LyricVersion }): Promise<ProjectId>;
@@ -45,6 +46,7 @@ export interface ProjectRepository extends SingRepository {
     mimeType: string;
     sampleRate: number;
     lengthFrames: SampleFrame;
+    peaks?: number[];
     label: string;
   }): Promise<SourceId>;
 

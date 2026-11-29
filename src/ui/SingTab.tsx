@@ -98,7 +98,7 @@ export function SingTab({
         {configured === false && (
           <div className="card unconnected">
             <p>Song generation isn't connected yet. You can still record your own vocal.</p>
-            <button type="button" onClick={onRecordVocal}>
+            <button type="button" className="record-button" onClick={onRecordVocal}>
               <Icon name="mic" /> Record your own vocal
             </button>
           </div>

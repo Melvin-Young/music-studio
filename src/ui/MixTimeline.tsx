@@ -56,7 +56,7 @@ export function MixTimeline({
     <GlassCard className="mix-arrangement" aria-label="Arrangement timeline">
       <div className="mix-tools">
         <span>
-          {bpm} BPM <span aria-hidden="true">·</span> {beats}/4
+          {bpm} BPM{backing ? "" : " grid"} <span aria-hidden="true">·</span> {beats}/4
         </span>
         <div>
           <span>Zoom</span>

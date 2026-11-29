@@ -90,7 +90,7 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
     <StageShell
       header={
         <WorkspaceHeader
-          state={state}
+          state={playState}
           store={store}
           repo={repo}
           onOpenProject={onOpenProject}

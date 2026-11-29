@@ -10,8 +10,8 @@ export interface PcmMessage {
 
 export type AudioRequest =
   | { id: number; kind: "render"; backingId: BackingId }
-  /** Bars from the backing's hook, for an instant audition. */
-  | { id: number; kind: "preview"; backingId: BackingId; bars: number }
+  /** A short audition from the given bar, or from the hook when omitted. */
+  | { id: number; kind: "preview"; backingId: BackingId; bars: number; fromBar?: number }
   | {
       id: number;
       kind: "mixdown";

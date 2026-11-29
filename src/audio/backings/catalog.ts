@@ -1,5 +1,27 @@
 import type { BackingId } from "../../domain/ids.ts";
+import { barSeconds } from "./render.ts";
 import type { BackingSpec, Chord, ChordQuality, PartSpec } from "./spec.ts";
+
+export interface CatalogBacking extends BackingSpec {
+  genreLabel: string;
+  moods: readonly string[];
+  tags: readonly string[];
+  key?: string;
+  durationSeconds: number;
+  art: string;
+  licence: string;
+  source: string;
+}
+
+type CatalogDetails = Pick<CatalogBacking, "genreLabel" | "moods" | "tags" | "key" | "art">;
+
+const madeInApp = (spec: BackingSpec, details: CatalogDetails): CatalogBacking => ({
+  ...spec,
+  ...details,
+  durationSeconds: spec.bars * barSeconds(spec),
+  licence: "Included for use in your songs",
+  source: "Made in-app",
+});
 
 const PITCH_CLASS = {
   C: 0,
@@ -417,11 +439,65 @@ const porchLight = (() => {
   } satisfies BackingSpec;
 })();
 
-export const BACKINGS: readonly BackingSpec[] = [
-  skyline,
-  ember,
-  nightShift,
-  rainyWindow,
-  neonAvenue,
-  porchLight,
+export const BACKINGS: readonly CatalogBacking[] = [
+  madeInApp(skyline, {
+    genreLabel: "Melodic dubstep",
+    moods: ["Euphoric", "Dreamy"],
+    tags: ["half-time", "synth", "bass", "festival", "heavy drums"],
+    key: "D minor",
+    art: "skyline",
+  }),
+  madeInApp(ember, {
+    genreLabel: "Melodic dubstep",
+    moods: ["Intense", "Dark"],
+    tags: ["half-time", "growl", "synth", "bass", "heavy drums"],
+    key: "F minor",
+    art: "ember",
+  }),
+  madeInApp(nightShift, {
+    genreLabel: "Trap",
+    moods: ["Dark", "Intense"],
+    tags: ["808", "bass", "bells", "hi-hats", "rap"],
+    key: "C minor",
+    art: "night-shift",
+  }),
+  madeInApp(rainyWindow, {
+    genreLabel: "Lo-fi hip hop",
+    moods: ["Mellow", "Dreamy"],
+    tags: ["lofi", "hiphop", "chill", "vinyl", "soft drums", "keys"],
+    art: "rainy-window",
+  }),
+  madeInApp(neonAvenue, {
+    genreLabel: "House pop",
+    moods: ["Euphoric", "Bright"],
+    tags: ["dance", "club", "four-on-the-floor", "bass", "synth"],
+    key: "A minor",
+    art: "neon-avenue",
+  }),
+  madeInApp(porchLight, {
+    genreLabel: "Acoustic ballad",
+    moods: ["Intimate", "Mellow"],
+    tags: ["acoustic", "guitar", "fingerpicking", "soft drums", "singer-songwriter"],
+    key: "G major",
+    art: "porch-light",
+  }),
 ];
+
+interface CatalogFilter {
+  genre: string | null;
+  mood: string | null;
+  description: string;
+}
+
+const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+export function filterBackings({ genre, mood, description }: CatalogFilter): CatalogBacking[] {
+  const query = words(description);
+  return BACKINGS.filter((backing) => {
+    if (genre !== null && genre !== backing.genre) return false;
+    if (mood !== null && !backing.moods.includes(mood)) return false;
+    if (query.length === 0) return true;
+    const tags = words([backing.genreLabel, ...backing.moods, ...backing.tags].join(" "));
+    return query.every((word) => tags.some((tag) => tag.startsWith(word)));
+  });
+}

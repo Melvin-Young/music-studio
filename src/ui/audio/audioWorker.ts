@@ -57,20 +57,21 @@ const expectPcm = (response: AudioResponse): PcmBuffer => {
 };
 
 const fullRenders = new Map<BackingId, Promise<PcmBuffer>>();
-const previews = new Map<BackingId, Promise<PcmBuffer>>();
+const previews = new Map<string, Promise<PcmBuffer>>();
 
-/** Memoizes a render per backing, forgetting failures so the next attempt retries. */
-function cached(
-  cache: Map<BackingId, Promise<PcmBuffer>>,
-  backingId: BackingId,
+/** Shares pending and completed renders, forgetting failures so the next attempt retries. */
+function cached<Key>(
+  cache: Map<Key, Promise<PcmBuffer>>,
+  key: Key,
   render: () => Promise<PcmBuffer>,
 ): Promise<PcmBuffer> {
-  let pending = cache.get(backingId);
-  if (!pending) {
-    pending = render();
-    cache.set(backingId, pending);
-    pending.catch(() => cache.delete(backingId));
-  }
+  const existing = cache.get(key);
+  if (existing) return existing;
+  const pending = render();
+  cache.set(key, pending);
+  pending.catch(() => {
+    if (cache.get(key) === pending) cache.delete(key);
+  });
   return pending;
 }
 
@@ -80,13 +81,28 @@ export const renderBacking = (backingId: BackingId): Promise<PcmBuffer> =>
     request<"render">({ kind: "render", backingId }).then(expectPcm),
   );
 
-const PREVIEW_BARS = 8;
+const PREVIEW_BARS = 4;
+const MAX_PREVIEWS = 12;
 
-/** A few bars from the hook: quick to render, so an audition starts at once. */
-export const renderPreview = (backingId: BackingId): Promise<PcmBuffer> =>
-  cached(previews, backingId, () =>
-    request<"preview">({ kind: "preview", backingId, bars: PREVIEW_BARS }).then(expectPcm),
+/** Keep only recent excerpts so browsing a large catalog does not retain every rendered section. */
+export function renderPreview(backingId: BackingId, fromBar?: number): Promise<PcmBuffer> {
+  const key = `${backingId}:${fromBar ?? "hook"}`;
+  const preview = cached(previews, key, () =>
+    request<"preview">({
+      kind: "preview",
+      backingId,
+      bars: PREVIEW_BARS,
+      ...(fromBar === undefined ? {} : { fromBar }),
+    }).then(expectPcm),
   );
+  previews.delete(key);
+  previews.set(key, preview);
+  if (previews.size > MAX_PREVIEWS) {
+    const oldest = previews.keys().next();
+    if (!oldest.done) previews.delete(oldest.value);
+  }
+  return preview;
+}
 
 export interface Rendered {
   bytes: Uint8Array;

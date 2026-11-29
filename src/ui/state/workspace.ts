@@ -23,7 +23,12 @@ import {
   undo,
 } from "../../domain/lyrics.ts";
 import type { Mix, Take } from "../../domain/mix.ts";
-import type { ProjectWorkspace, WorkspaceJob, WorkspaceSource } from "../data/repository.ts";
+import type {
+  ProjectWorkspace,
+  WorkspaceAudioSource,
+  WorkspaceJob,
+  WorkspaceSource,
+} from "../data/repository.ts";
 
 export type Tab = "lyrics" | "sources" | "sounds" | "mix" | "sing";
 export const TABS: readonly Tab[] = ["lyrics", "sources", "sounds", "mix", "sing"];
@@ -86,6 +91,9 @@ export interface WorkspaceState {
   tab: Tab;
   selectedLineId: LineId | null;
 }
+
+export const audioSources = (state: WorkspaceState): WorkspaceAudioSource[] =>
+  state.sources.filter((s): s is WorkspaceAudioSource => s.kind === "audio");
 
 export type MixEdit =
   | { kind: "setBacking"; backingId: BackingId | null }

@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import type { FailureReason } from "../domain/jobs.ts";
 import { headVersion, toText } from "../domain/lyrics.ts";
+import { GlassCard } from "./components/GlassCard.tsx";
 import { Icon } from "./components/Icon.tsx";
+import { ListRow } from "./components/ListRow.tsx";
+import { PillButton } from "./components/PillButton.tsx";
+import { SectionHeader } from "./components/SectionHeader.tsx";
 import type { ProjectRepository, WorkspaceJob } from "./data/repository.ts";
 import type { WorkspaceStore } from "./state/store.ts";
 import type { WorkspaceState } from "./state/workspace.ts";
@@ -70,59 +74,57 @@ export function SingTab({
   };
 
   return (
-    <div className="panel">
-      <h2>Sung demo</h2>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          store.dispatch({
-            kind: "write",
-            write: { kind: "submitJob", lyricVersionId: head.id, direction: direction.trim() },
-          });
-        }}
-      >
-        <label className="meta" htmlFor="direction">
-          Direction: genre, mood, voice
-        </label>
-        <input
-          id="direction"
-          className="text-field"
-          placeholder="e.g. warm acoustic, hopeful, soft female vocal"
-          value={direction}
-          onChange={(e) => setDirection(e.currentTarget.value)}
-        />
-        <p className="hint">
-          {lyrics === ""
-            ? "Write some lyrics first; the demo sings the current sheet."
-            : "The demo uses this saved lyric version. Review the sung words before accepting."}
-        </p>
-        {configured === false && (
-          <div className="card unconnected">
-            <p>Song generation isn't connected yet. You can still record your own vocal.</p>
-            <button type="button" className="record-button" onClick={onRecordVocal}>
-              <Icon name="mic" /> Record your own vocal
-            </button>
-          </div>
-        )}
-        <button type="submit" className="primary" disabled={lyrics === ""}>
-          Generate a sung demo from these lyrics
-        </button>
-      </form>
-
-      <h2>Requests</h2>
-      {jobs.length === 0 && <p className="hint">No demos requested yet.</p>}
-      {jobs.map((job) => (
-        <section
-          className="card"
-          key={job.id}
-          aria-label={`Demo request: ${STATE_TEXT[job.state]}`}
+    <div className="panel content-panel">
+      <SectionHeader title="Sung demo" />
+      <GlassCard>
+        <form
+          className="card-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            store.dispatch({
+              kind: "write",
+              write: { kind: "submitJob", lyricVersionId: head.id, direction: direction.trim() },
+            });
+          }}
         >
-          <div className="row">
-            <span className="job-state" data-state={job.state}>
-              {STATE_TEXT[job.state]}
-            </span>
-            <span className="meta">{when(job.createdAt)}</span>
-          </div>
+          <label className="meta" htmlFor="direction">
+            Direction: genre, mood, voice
+          </label>
+          <input
+            id="direction"
+            className="text-field"
+            placeholder="e.g. warm acoustic, hopeful, soft female vocal"
+            value={direction}
+            onChange={(e) => setDirection(e.currentTarget.value)}
+          />
+          <p className="hint">
+            {lyrics === ""
+              ? "Write some lyrics first; the demo sings the current sheet."
+              : "The demo uses this saved lyric version. Review the sung words before accepting."}
+          </p>
+          {configured === false && (
+            <div className="unconnected">
+              <p>Song generation isn't connected yet. You can still record your own vocal.</p>
+              <PillButton onClick={onRecordVocal}>
+                <Icon name="mic" /> Record your own vocal
+              </PillButton>
+            </div>
+          )}
+          <PillButton type="submit" variant="primary" disabled={lyrics === ""}>
+            Generate a sung demo from these lyrics
+          </PillButton>
+        </form>
+      </GlassCard>
+
+      <SectionHeader title="Requests" />
+      {jobs.length === 0 && (
+        <GlassCard>
+          <p className="hint">No demos requested yet.</p>
+        </GlassCard>
+      )}
+      {jobs.map((job) => (
+        <GlassCard key={job.id} aria-label={`Demo request: ${STATE_TEXT[job.state]}`}>
+          <ListRow title={STATE_TEXT[job.state]} subtitle={when(job.createdAt)} />
           <div className="meta">{versionLabel(job)}</div>
           {job.direction !== "" && <div className="meta">Direction: {job.direction}</div>}
           {job.state === "failed" && (
@@ -183,8 +185,8 @@ export function SingTab({
                 </p>
               </details>
               <div className="row">
-                <button
-                  type="button"
+                <PillButton
+                  variant="primary"
                   disabled={job.take.status === "accepted"}
                   onClick={() =>
                     store.dispatch({
@@ -194,9 +196,9 @@ export function SingTab({
                   }
                 >
                   Accept take
-                </button>
-                <button
-                  type="button"
+                </PillButton>
+                <PillButton
+                  variant="destructive"
                   disabled={job.take.status === "rejected"}
                   onClick={() =>
                     store.dispatch({
@@ -206,13 +208,12 @@ export function SingTab({
                   }
                 >
                   Reject take
-                </button>
+                </PillButton>
               </div>
             </>
           )}
           {(job.state === "succeeded" || job.state === "failed") && (
-            <button
-              type="button"
+            <PillButton
               onClick={() =>
                 store.dispatch({
                   kind: "write",
@@ -225,19 +226,19 @@ export function SingTab({
               }
             >
               Regenerate whole song
-            </button>
+            </PillButton>
           )}
           {(job.state === "queued" || job.state === "running") && (
-            <button
-              type="button"
+            <PillButton
+              variant="destructive"
               onClick={() =>
                 store.dispatch({ kind: "write", write: { kind: "cancelJob", jobId: job.id } })
               }
             >
               Cancel
-            </button>
+            </PillButton>
           )}
-        </section>
+        </GlassCard>
       ))}
     </div>
   );

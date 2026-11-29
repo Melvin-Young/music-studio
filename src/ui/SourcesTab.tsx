@@ -3,7 +3,11 @@ import { PPQ, type SourceId, type TakeId, tick } from "../domain/ids.ts";
 import { headVersion, toText } from "../domain/lyrics.ts";
 import type { TextSource } from "../domain/sources.ts";
 import { bpmOf, playSource, stop, transport } from "./audio/engine.ts";
+import { GlassCard } from "./components/GlassCard.tsx";
 import { Icon } from "./components/Icon.tsx";
+import { ListRow } from "./components/ListRow.tsx";
+import { PillButton } from "./components/PillButton.tsx";
+import { SectionHeader } from "./components/SectionHeader.tsx";
 import type { WorkspaceAudioSource } from "./data/repository.ts";
 import { addRecording, formatClock, type Recorder } from "./recording.ts";
 import type { WorkspaceStore } from "./state/store.ts";
@@ -83,109 +87,112 @@ export function SourcesTab({
   };
 
   return (
-    <div className="panel" ref={panelRef}>
-      <h2>Capture</h2>
-      <div className="row">
-        <button
-          type="button"
-          className="record-button"
-          aria-pressed={recording}
-          disabled={recorder.status.kind === "starting" || recorder.status.kind === "saving"}
-          onClick={recording ? recorder.stop : recorder.start}
-        >
-          <Icon name={recording ? "stop" : "mic"} />
-          {recording ? "Stop recording" : "Record"}
-        </button>
-        <label className="file-button">
-          Import audio
-          <input
-            type="file"
-            accept="audio/*"
-            aria-label="Import audio file"
-            onChange={async (e) => {
-              const input = e.currentTarget;
-              const file = input.files?.[0];
-              input.value = "";
-              if (!file) return;
-              setImportError(null);
-              try {
-                await addRecording(store, file, file.name);
-              } catch {
-                setImportError(`${file.name} isn't an audio file this browser can read.`);
-              }
-            }}
-          />
-        </label>
-      </div>
-      {recording && (
-        <div className="row" role="status" aria-label="Recording">
-          <span className="position">{formatClock(recorder.elapsedMs / 1000)}</span>
-          <span className="meter-bar" aria-hidden="true">
-            <span style={{ width: `${Math.min(100, recorder.level * 140)}%` }} />
-          </span>
+    <div className="panel content-panel" ref={panelRef}>
+      <SectionHeader title="Capture" />
+      <GlassCard>
+        <div className="row">
+          <PillButton
+            variant="primary"
+            aria-pressed={recording}
+            disabled={recorder.status.kind === "starting" || recorder.status.kind === "saving"}
+            onClick={recording ? recorder.stop : recorder.start}
+          >
+            <Icon name={recording ? "stop" : "mic"} />
+            {recording ? "Stop recording" : "Record"}
+          </PillButton>
+          <label className="file-button pill-button">
+            <Icon name="upload" />
+            Import audio
+            <input
+              type="file"
+              accept="audio/*"
+              aria-label="Import audio file"
+              onChange={async (e) => {
+                const input = e.currentTarget;
+                const file = input.files?.[0];
+                input.value = "";
+                if (!file) return;
+                setImportError(null);
+                try {
+                  await addRecording(store, file, file.name);
+                } catch {
+                  setImportError(`${file.name} isn't an audio file this browser can read.`);
+                }
+              }}
+            />
+          </label>
         </div>
-      )}
-      {recorder.status.kind === "saving" && <p className="hint">Saving the recording…</p>}
-      {recorder.status.kind === "idle" && recorder.status.error && (
-        <p className="hint" role="alert">
-          {recorder.status.error}
-        </p>
-      )}
-      {importError && (
-        <p className="hint" role="alert">
-          {importError}
-        </p>
-      )}
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const text = note.trim();
-          if (text === "") return;
-          store.dispatch({ kind: "write", write: { kind: "addText", text } });
-          setNote("");
-        }}
-      >
-        <textarea
-          className="note"
-          aria-label="Text note"
-          placeholder="A phrase, an image, a title idea…"
-          rows={2}
-          value={note}
-          onChange={(e) => setNote(e.currentTarget.value)}
-        />
-        <button type="submit" disabled={note.trim() === ""}>
-          Add text note
-        </button>
-      </form>
-      <p className="hint">
-        Transcribing recordings and generating ideas need a provider, which isn't connected.
-      </p>
+        {recording && (
+          <div className="row" role="status" aria-label="Recording">
+            <span className="position">{formatClock(recorder.elapsedMs / 1000)}</span>
+            <span className="meter-bar" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, recorder.level * 140)}%` }} />
+            </span>
+          </div>
+        )}
+        {recorder.status.kind === "saving" && <p className="hint">Saving the recording…</p>}
+        {recorder.status.kind === "idle" && recorder.status.error && (
+          <p className="hint" role="alert">
+            {recorder.status.error}
+          </p>
+        )}
+        {importError && (
+          <p className="hint" role="alert">
+            {importError}
+          </p>
+        )}
+        <form
+          className="card-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = note.trim();
+            if (text === "") return;
+            store.dispatch({ kind: "write", write: { kind: "addText", text } });
+            setNote("");
+          }}
+        >
+          <textarea
+            className="note"
+            aria-label="Text note"
+            placeholder="A phrase, an image, a title idea…"
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.currentTarget.value)}
+          />
+          <PillButton type="submit" disabled={note.trim() === ""}>
+            Add text note
+          </PillButton>
+        </form>
+      </GlassCard>
 
-      <h2>Captured</h2>
+      <SectionHeader title="Captured" />
       {sources.length === 0 && (
-        <p className="hint">Nothing captured yet. Record a hum or a line.</p>
+        <GlassCard>
+          <p className="hint">Nothing captured yet. Record a hum or a line.</p>
+        </GlassCard>
       )}
       {sources.map((source) => {
         const shown = source.id === shownSourceId;
         const shownBadge = shown && <span className="in-use">From your lyrics</span>;
         return source.kind === "audio" ? (
-          <div className="card" key={source.id} data-shown={shown}>
-            <div className="row">
-              {playing.target?.kind === "source" && playing.target.sourceId === source.id ? (
-                <button type="button" onClick={stop}>
-                  <Icon name="stop" />
-                  <span className="visually-hidden">Stop {source.label}</span>
-                </button>
-              ) : (
-                <button type="button" onClick={() => void playSource(source)}>
-                  <Icon name="play" />
-                  <span className="visually-hidden">Play {source.label}</span>
-                </button>
-              )}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="card-title">{source.label}</div>
-                <div className="meta">
+          <GlassCard key={source.id} data-shown={shown}>
+            <ListRow
+              leading={
+                playing.target?.kind === "source" && playing.target.sourceId === source.id ? (
+                  <PillButton className="row-icon" onClick={stop}>
+                    <Icon name="stop" />
+                    <span className="visually-hidden">Stop {source.label}</span>
+                  </PillButton>
+                ) : (
+                  <PillButton className="row-icon" onClick={() => void playSource(source)}>
+                    <Icon name="play" />
+                    <span className="visually-hidden">Play {source.label}</span>
+                  </PillButton>
+                )
+              }
+              title={source.label}
+              subtitle={
+                <>
                   {formatClock(source.lengthFrames / source.sampleRate)} ·{" "}
                   {new Date(source.createdAt).toLocaleString([], {
                     month: "short",
@@ -193,38 +200,37 @@ export function SourcesTab({
                     hour: "numeric",
                     minute: "2-digit",
                   })}
-                </div>
-              </div>
-              {shownBadge}
-            </div>
+                </>
+              }
+              trailing={shownBadge}
+            />
             <div className="add-to-mix">
-              <button type="button" onClick={() => addToMix(source)}>
-                Add to mix
-              </button>
+              <PillButton onClick={() => addToMix(source)}>Add to mix</PillButton>
               <span className="meta">
                 Uses your original recording, untouched.{" "}
                 {mixPlaying ? "Starts where the mix is playing." : "Starts at bar 1."}
               </span>
             </div>
-          </div>
+          </GlassCard>
         ) : (
-          <section className="card" key={source.id} aria-label="Text note" data-shown={shown}>
-            <div className="row">
-              <span className="meta" style={{ flex: 1 }}>
-                Text note
-              </span>
-              {shownBadge}
-            </div>
-            <p style={{ margin: "4px 0 0", whiteSpace: "pre-wrap" }}>{source.text}</p>
+          <GlassCard key={source.id} aria-label="Text note" data-shown={shown}>
+            <ListRow
+              leading={
+                <span className="row-icon" aria-hidden="true">
+                  <Icon name="note" />
+                </span>
+              }
+              title="Text note"
+              trailing={shownBadge}
+            />
+            <p className="source-note">{source.text}</p>
             <div className="add-to-mix">
-              <button type="button" onClick={() => insertWords(source)}>
-                Use these words
-              </button>
+              <PillButton onClick={() => insertWords(source)}>Use these words</PillButton>
               <span className="meta">
                 Adds them to your lyrics{placement}, linked back to this note.
               </span>
             </div>
-          </section>
+          </GlassCard>
         );
       })}
     </div>

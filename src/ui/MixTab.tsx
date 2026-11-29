@@ -6,12 +6,16 @@ import type { Take } from "../domain/mix.ts";
 import type { MixdownStage } from "../workers/protocol.ts";
 import { exportMix } from "./audio/audioWorker.ts";
 import { loadSource, playMix, stop } from "./audio/engine.ts";
+import { useTransport } from "./components/Dock.tsx";
+import { GlassCard } from "./components/GlassCard.tsx";
 import { Icon } from "./components/Icon.tsx";
-import { useTransport } from "./Dock.tsx";
+import { ListRow } from "./components/ListRow.tsx";
+import { PillButton } from "./components/PillButton.tsx";
+import { SectionHeader } from "./components/SectionHeader.tsx";
+import { Slider } from "./components/Slider.tsx";
 import { formatClock } from "./recording.ts";
 import type { WorkspaceStore } from "./state/store.ts";
-import type { MixEdit, Tab, WorkspaceState } from "./state/workspace.ts";
-import { audioSources } from "./Workspace.tsx";
+import { audioSources, type MixEdit, type Tab, type WorkspaceState } from "./state/workspace.ts";
 
 const SIXTEENTH = PPQ / 4;
 const MIN_DB = -36;
@@ -100,21 +104,17 @@ export function MixTab({
   };
 
   const chooseBacking = (
-    <button type="button" onClick={() => onNavigate("sounds")}>
-      Choose a backing
-    </button>
+    <PillButton onClick={() => onNavigate("sounds")}>Choose a backing</PillButton>
   );
   const addRecording = (
-    <button type="button" onClick={() => onNavigate("sources")}>
-      Add a recording
-    </button>
+    <PillButton onClick={() => onNavigate("sources")}>Add a recording</PillButton>
   );
 
   if (empty) {
     return (
-      <div className="panel">
-        <h2>Start a mix</h2>
-        <div className="card empty-mix">
+      <div className="panel content-panel">
+        <SectionHeader title="Start a mix" />
+        <GlassCard>
           <p>
             A mix starts with either a backing track or one of your recordings. Add the other
             whenever you like.
@@ -123,53 +123,56 @@ export function MixTab({
             {chooseBacking}
             {addRecording}
           </div>
-        </div>
+        </GlassCard>
       </div>
     );
   }
 
   return (
-    <div className="panel">
+    <div className="panel content-panel">
       <div className="row">
         {mixPlaying ? (
-          <button type="button" onClick={stop}>
+          <PillButton variant="primary" onClick={stop}>
             <Icon name="stop" /> <span>Stop mix</span>
-          </button>
+          </PillButton>
         ) : (
-          <button type="button" className="primary" onClick={() => void playMix(mix, sources)}>
-            <span className="row">
-              <Icon name="play" /> Play mix
-            </span>
-          </button>
+          <PillButton variant="primary" onClick={() => void playMix(mix, sources)}>
+            <Icon name="play" /> Play mix
+          </PillButton>
         )}
       </div>
 
-      <h2>Backing</h2>
+      <SectionHeader title="Backing" />
       {backing ? (
-        <div className="card">
-          <div className="card-title">{backing.title}</div>
-          <div className="meta">
-            {backing.bpm} bpm · {backing.bars} bars
-          </div>
+        <GlassCard>
+          <ListRow
+            leading={
+              <span className="row-icon backing-art" aria-hidden="true">
+                <Icon name="music" />
+              </span>
+            }
+            title={backing.title}
+            subtitle={`${backing.bpm} bpm · ${backing.bars} bars`}
+          />
           <LevelSlider
             label={`${backing.title} level`}
             value={mix.backingGainDb}
             onChange={(gainDb) => edit({ kind: "setBackingGain", gainDb })}
           />
-        </div>
+        </GlassCard>
       ) : (
-        <div className="row">
+        <GlassCard>
           <p className="hint">No backing yet; the mix plays your recordings alone.</p>
           {chooseBacking}
-        </div>
+        </GlassCard>
       )}
 
-      <h2>Takes</h2>
+      <SectionHeader title="Takes" />
       {mix.takes.length === 0 && (
-        <div className="row">
+        <GlassCard>
           <p className="hint">No recordings in the mix yet.</p>
           {addRecording}
-        </div>
+        </GlassCard>
       )}
       {mix.takes.map((take, index) => {
         const source = sources.find((s) => s.id === take.sourceId);
@@ -178,37 +181,28 @@ export function MixTab({
         const nudge = (deltaTicks: number) =>
           edit({ kind: "nudgeTake", takeId: take.id, deltaTicks });
         return (
-          <section
-            className="card"
+          <GlassCard
             key={take.id}
             aria-label={`Take: ${name}`}
             data-just-added={justAdded}
             ref={justAdded ? addedRef : undefined}
           >
-            <div className="row">
-              <span className="card-title" style={{ flex: 1 }}>
-                {name}
-              </span>
-              {justAdded && <span className="in-use">Just added</span>}
-              <span className="position" aria-live="polite">
-                <span className="visually-hidden">Starts at bar.beat </span>
-                {formatPosition(take.startTick, beatsPerBar)}
-              </span>
-            </div>
-            <fieldset className="row" style={{ border: "none", padding: 0, margin: 0 }}>
+            <ListRow
+              title={name}
+              subtitle={justAdded && <span className="in-use">Just added</span>}
+              trailing={
+                <span className="position" aria-live="polite">
+                  <span className="visually-hidden">Starts at bar.beat </span>
+                  {formatPosition(take.startTick, beatsPerBar)}
+                </span>
+              }
+            />
+            <fieldset className="nudge-row">
               <legend className="visually-hidden">Move {name}</legend>
-              <button type="button" onClick={() => nudge(-PPQ)}>
-                −1 beat
-              </button>
-              <button type="button" onClick={() => nudge(-SIXTEENTH)}>
-                −1/16
-              </button>
-              <button type="button" onClick={() => nudge(SIXTEENTH)}>
-                +1/16
-              </button>
-              <button type="button" onClick={() => nudge(PPQ)}>
-                +1 beat
-              </button>
+              <PillButton onClick={() => nudge(-PPQ)}>−1 beat</PillButton>
+              <PillButton onClick={() => nudge(-SIXTEENTH)}>−1/16</PillButton>
+              <PillButton onClick={() => nudge(SIXTEENTH)}>+1/16</PillButton>
+              <PillButton onClick={() => nudge(PPQ)}>+1 beat</PillButton>
             </fieldset>
             <LevelSlider
               label={`${name} level`}
@@ -216,48 +210,50 @@ export function MixTab({
               onChange={(gainDb) => edit({ kind: "setTakeGain", takeId: take.id, gainDb })}
             />
             <div className="row">
-              <button
-                type="button"
+              <PillButton
                 aria-pressed={take.muted}
                 onClick={() => edit({ kind: "setTakeMuted", takeId: take.id, muted: !take.muted })}
               >
                 {take.muted ? "Muted" : "Mute"}
-              </button>
-              <button type="button" onClick={() => edit({ kind: "removeTake", takeId: take.id })}>
+              </PillButton>
+              <PillButton
+                variant="destructive"
+                onClick={() => edit({ kind: "removeTake", takeId: take.id })}
+              >
                 Remove take
-              </button>
+              </PillButton>
               {source && (
                 <span className="meta">
                   {formatClock((take.trimEnd - take.trimStart) / source.sampleRate)} long
                 </span>
               )}
             </div>
-          </section>
+          </GlassCard>
         );
       })}
 
-      <h2>Export</h2>
-      <div className="export-status" role="status" data-kind={exporting.kind}>
-        {exporting.kind === "idle" && "Exports the whole mix as a WAV file to your downloads."}
-        {exporting.kind === "running" && STAGE_TEXT[exporting.stage]}
-        {exporting.kind === "done" &&
-          `${exporting.fileName} ready · ${formatClock(exporting.seconds)} · ${formatBytes(exporting.bytes.byteLength)} · download started`}
-        {exporting.kind === "failed" && `Export failed: ${exporting.message}`}
-      </div>
-      <div className="row">
-        <button
-          type="button"
+      <SectionHeader title="Export" />
+      <GlassCard className="row">
+        <div className="export-status" role="status" data-kind={exporting.kind}>
+          {exporting.kind === "idle" && "Exports the whole mix as a WAV file to your downloads."}
+          {exporting.kind === "running" && STAGE_TEXT[exporting.stage]}
+          {exporting.kind === "done" &&
+            `${exporting.fileName} ready · ${formatClock(exporting.seconds)} · ${formatBytes(exporting.bytes.byteLength)} · download started`}
+          {exporting.kind === "failed" && `Export failed: ${exporting.message}`}
+        </div>
+        <PillButton
+          variant="primary"
           disabled={exporting.kind === "running"}
           onClick={() => void runExport()}
         >
           Export WAV
-        </button>
+        </PillButton>
         {exporting.kind === "done" && (
-          <button type="button" onClick={() => download(exporting.bytes, exporting.fileName)}>
+          <PillButton onClick={() => download(exporting.bytes, exporting.fileName)}>
             Download again
-          </button>
+          </PillButton>
         )}
-      </div>
+      </GlassCard>
     </div>
   );
 }
@@ -274,12 +270,12 @@ function LevelSlider({
   return (
     <label className="level">
       <span className="visually-hidden">{label}</span>
-      <input
-        type="range"
+      <Slider
         min={MIN_DB}
         max={MAX_DB}
         step={1}
         value={value}
+        aria-valuetext={formatDb(value)}
         onChange={(e) => onChange(db(Number(e.currentTarget.value)))}
       />
       <output>{formatDb(value)}</output>

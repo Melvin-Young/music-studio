@@ -10,6 +10,7 @@ import {
 import { describeSourceRef, type SourceRef } from "../../domain/sources.ts";
 import type { Meter } from "../../prosody/types.ts";
 import { Icon } from "../components/Icon.tsx";
+import { SectionHeader } from "../components/SectionHeader.tsx";
 import type { WorkspaceSource } from "../data/repository.ts";
 import { warmProsody } from "../prosody/prosodyClient.ts";
 import type { WorkspaceStore } from "../state/store.ts";
@@ -205,11 +206,15 @@ export function LyricsTab({
   return (
     <>
       <div className="panel lyrics-panel">
-        <div className="sheet-toolbar">
-          <h2>Lyrics</h2>
-          <span className="meta">
-            Line {focusedId ? order.indexOf(focusedId) + 1 : 0} of {order.length}
-          </span>
+        <SectionHeader
+          className="sheet-toolbar"
+          title="Lyrics"
+          detail={
+            <>
+              Line {focusedId ? order.indexOf(focusedId) + 1 : 0} of {order.length}
+            </>
+          }
+        >
           <span className="spacer" />
           <button
             type="button"
@@ -227,7 +232,7 @@ export function LyricsTab({
             <Icon name="redo" />
             <span className="visually-hidden">Redo</span>
           </button>
-        </div>
+        </SectionHeader>
         <p className="visually-hidden" role="status">
           {message ?? ""}
         </p>

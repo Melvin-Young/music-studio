@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { BackingSpec } from "../../audio/backings/spec.ts";
 import type { LineId } from "../../domain/ids.ts";
 import { transport } from "../audio/engine.ts";
-import { useTransport } from "../Dock.tsx";
+import { useTransport } from "../components/Dock.tsx";
 
 export function usePlaybackLine(order: readonly LineId[], backing: BackingSpec | undefined) {
   const playback = useTransport();

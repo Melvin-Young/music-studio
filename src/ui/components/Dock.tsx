@@ -1,18 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BACKINGS } from "../audio/backings/catalog.ts";
-import { audition, playMix, stop, type TransportState, transport } from "./audio/engine.ts";
-import { Icon } from "./components/Icon.tsx";
-import { formatClock, type Recorder } from "./recording.ts";
-import { TABS, type Tab, type WorkspaceState } from "./state/workspace.ts";
-import { audioSources } from "./Workspace.tsx";
-
-const TAB_LABEL: Record<Tab, string> = {
-  lyrics: "Lyrics",
-  sources: "Sources",
-  sounds: "Sounds",
-  mix: "Mix",
-  sing: "Sing",
-};
+import { BACKINGS } from "../../audio/backings/catalog.ts";
+import { audition, playMix, stop, type TransportState, transport } from "../audio/engine.ts";
+import { formatClock, type Recorder } from "../recording.ts";
+import { audioSources, type Tab, type WorkspaceState } from "../state/workspace.ts";
+import { Icon } from "./Icon.tsx";
+import { TabBar } from "./TabBar.tsx";
 
 export const useTransport = (): TransportState =>
   useSyncExternalStore(transport.subscribe, transport.getState);
@@ -78,15 +70,13 @@ export function Dock({
 
   return (
     <nav className="dock" aria-label="Workspace">
-      {state.tab === "lyrics" && (
-        <div className="playback-track" aria-hidden="true">
-          <span
-            style={{
-              transform: `scaleX(${playing.duration > 0 ? position / playing.duration : 0})`,
-            }}
-          />
-        </div>
-      )}
+      <div className="playback-track" aria-hidden="true">
+        <span
+          style={{
+            transform: `scaleX(${playing.duration > 0 ? position / playing.duration : 0})`,
+          }}
+        />
+      </div>
       <div className="transport">
         {playing.target === null ? (
           <button type="button" className="play-control" onClick={play} disabled={!canPlayMix}>
@@ -120,26 +110,12 @@ export function Dock({
           }}
         >
           <Icon name={recording ? "stop" : "mic"} />
-          <span className={state.tab === "lyrics" ? "visually-hidden" : undefined}>
+          <span className="visually-hidden">
             {recording ? `Stop ${formatClock(recorder.elapsedMs / 1000)}` : "Record"}
           </span>
         </button>
       </div>
-      <div className="tabs" role="tablist" aria-label="Workspace sections">
-        {TABS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            id={`tab-${tab}`}
-            aria-controls={`panel-${tab}`}
-            aria-selected={state.tab === tab}
-            onClick={() => onNavigate(tab)}
-          >
-            {TAB_LABEL[tab]}
-          </button>
-        ))}
-      </div>
+      <TabBar selected={state.tab} onNavigate={onNavigate} />
     </nav>
   );
 }

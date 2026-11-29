@@ -1,0 +1,217 @@
+.workspace {
+  --control-glass: color-mix(in srgb, var(--chrome) 76%, transparent);
+  --slider-track: color-mix(in srgb, var(--inactive) 62%, transparent);
+  --destructive-ink: #ab221a;
+}
+
+@media (prefers-color-scheme: dark) {
+  .workspace {
+    --destructive-ink: #ff8b85;
+  }
+}
+
+.glass-card {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-end: 0.55rem;
+  min-width: 0;
+  padding: 0.85rem;
+  border-radius: 1.25rem;
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 4px 20px rgb(0 0 0 / 0.08);
+  overflow-wrap: anywhere;
+}
+
+.glass-card > p {
+  margin: 0;
+}
+
+.glass-card[data-in-use="true"],
+.glass-card[data-just-added="true"],
+.glass-card[data-shown="true"] {
+  background: var(--selection);
+}
+
+.glass-card[data-just-added="true"],
+.glass-card[data-shown="true"] {
+  animation: card-highlight 2.4s ease-out;
+}
+
+@keyframes card-highlight {
+  from {
+    background: var(--chrome);
+  }
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+}
+
+.content-panel .section-header {
+  margin: 1.15rem 0 0.6rem;
+}
+
+.content-panel > .section-header:first-child {
+  margin-top: 0;
+}
+
+.pill-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: fit-content;
+  max-width: 100%;
+  min-height: var(--tap);
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  background: var(--control-glass);
+  font-size: 0.84rem;
+  line-height: 1.25;
+  font-weight: 650;
+  text-align: center;
+}
+
+.pill-button .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.pill-button[data-variant="primary"],
+.pill-button[aria-pressed="true"]:not([data-variant="destructive"]) {
+  background: var(--ink);
+  color: var(--stage-base);
+}
+
+.pill-button[data-variant="destructive"] {
+  color: var(--destructive-ink);
+}
+
+.list-row,
+.list-row-body {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.list-row-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.list-row-text {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.list-row-title {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.row-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border-radius: 0.8rem;
+  background: var(--control-glass);
+}
+
+.backing-art {
+  background:
+    linear-gradient(rgb(16 17 28 / 0.28), rgb(16 17 28 / 0.48)),
+    url("/taste/r2-stage.webp") 82% 35% / 190%,
+    var(--surface);
+  color: #fcfbff;
+}
+
+.glass-slider {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  margin: 0;
+}
+
+@media (forced-colors: none) {
+  .glass-slider {
+    --slider-direction: to right;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .glass-slider:dir(rtl) {
+    --slider-direction: to left;
+  }
+
+  .glass-slider::-webkit-slider-runnable-track {
+    height: 0.3rem;
+    border-radius: 999px;
+    background: linear-gradient(
+      var(--slider-direction),
+      var(--ink) var(--slider-progress),
+      var(--slider-track) var(--slider-progress)
+    );
+  }
+
+  .glass-slider::-moz-range-track {
+    height: 0.3rem;
+    border-radius: 999px;
+    background: var(--slider-track);
+  }
+
+  .glass-slider::-moz-range-progress {
+    height: 0.3rem;
+    border-radius: 999px;
+    background: var(--ink);
+  }
+
+  .glass-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: -0.475rem;
+    border: none;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+
+  .glass-slider::-moz-range-thumb {
+    width: 1.25rem;
+    height: 1.25rem;
+    border: none;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-card[data-just-added="true"],
+  .glass-card[data-shown="true"] {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .workspace {
+    --control-glass: var(--surface);
+  }
+
+  .glass-card {
+    backdrop-filter: none;
+  }
+
+  .backing-art {
+    background: var(--surface);
+    color: var(--ink);
+  }
+}

@@ -4,13 +4,15 @@ import type { LyricVersion } from "../../domain/lyrics.ts";
 import type { Mix } from "../../domain/mix.ts";
 import type { AudioSource, TextSource } from "../../domain/sources.ts";
 
+import type { SingRepository } from "./singRepository";
+
 /**
  * The workspace's whole view of persistence. Each method maps 1:1 onto a Convex function
  * (projects.list/create/rename/get, lyrics.commit/setHead, sources.addText, sources.addAudio
  * after an upload, mix.update, jobs.submit/cancel); `convexRepository.ts` implements it, and
  * `memoryRepository.ts` is the in-process fake the store tests run against.
  */
-export interface ProjectRepository {
+export interface ProjectRepository extends SingRepository {
   listProjects(): Promise<ProjectSummary[]>;
   /** `initialVersion` is the client-built root of the lyric history (`createHistory`). */
   createProject(input: { title: string; initialVersion: LyricVersion }): Promise<ProjectId>;
@@ -72,6 +74,7 @@ export interface ProjectSummary {
 }
 
 export interface ProjectRecord extends ProjectSummary {
+  currentJobId?: JobId;
   headLyricVersionId: LyricVersionId;
   mix: Mix;
 }

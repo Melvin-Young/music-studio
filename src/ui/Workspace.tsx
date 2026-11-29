@@ -10,6 +10,7 @@ import type { ProjectRepository } from "./data/repository.ts";
 import { LyricsTab } from "./lyrics/LyricsTab.tsx";
 import { MixTab } from "./MixTab.tsx";
 import { useRecorder } from "./recording.ts";
+import { SingLyricsPlayback } from "./SingLyricsPlayback";
 import { SingTab } from "./SingTab.tsx";
 import { SoundsTab } from "./SoundsTab.tsx";
 import { SourcesTab } from "./SourcesTab.tsx";
@@ -102,13 +103,15 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
       )}
       <TabPanel tab={tab}>
         {tab === "lyrics" && (
-          <LyricsTab
-            assistMode={assistMode}
-            onAssistMode={setAssistMode}
-            store={store}
-            state={state}
-            onShowSource={showSource}
-          />
+          <SingLyricsPlayback>
+            <LyricsTab
+              assistMode={assistMode}
+              onAssistMode={setAssistMode}
+              store={store}
+              state={state}
+              onShowSource={showSource}
+            />
+          </SingLyricsPlayback>
         )}
         {tab === "sources" && (
           <SourcesTab

@@ -55,7 +55,7 @@ export const submit = mutation({
     ctx,
     { projectId, lyricVersionId, direction, requestId },
   ): Promise<Result<JobId, SubmitError>> => {
-    await loadProject(ctx, projectId);
+    const project = await loadProject(ctx, projectId);
     if (requestId) {
       const previous = await ctx.db
         .query("jobs")
@@ -71,7 +71,8 @@ export const submit = mutation({
         return ok(previous.id);
       }
     }
-    if ((await findLyricVersion(ctx, projectId, lyricVersionId)) === null) {
+    const version = await findLyricVersion(ctx, projectId, lyricVersionId);
+    if (version === null) {
       return err({ kind: "lyric-version-not-found", lyricVersionId });
     }
     const job = queuedJob({
@@ -81,7 +82,11 @@ export const submit = mutation({
       direction,
       createdAt: Date.now(),
     });
-    await ctx.db.insert("jobs", job);
+    await ctx.db.insert("jobs", {
+      ...job,
+      firstCaptureAt: project.createdAt,
+      snapshotAt: version.createdAt,
+    });
     await ctx.scheduler.runAfter(0, internal.generation.run, { jobId: job.id });
     await ctx.scheduler.runAt(job.deadlineAt, internal.jobs.expire, { jobId: job.id });
     return ok(job.id);
@@ -179,7 +184,18 @@ export const review = mutation({
       .withIndex("by_job", (q) => q.eq("id", jobId))
       .unique();
     if (job?.state !== "succeeded" || !job.take) throw new Error("No rendered take to review");
-    await ctx.db.patch("jobs", job._id, { take: { ...job.take, status: decision } });
+    const project = await loadProject(ctx, job.projectId);
+    const now = Date.now();
+    if (decision === "accepted" || project.currentJobId === job.id) {
+      await ctx.db.patch(project._id, {
+        currentJobId: decision === "accepted" ? job.id : undefined,
+        updatedAt: now,
+      });
+    }
+    await ctx.db.patch("jobs", job._id, {
+      take: { ...job.take, status: decision },
+      ...(decision === "accepted" ? { savedAt: job.savedAt ?? now } : {}),
+    });
   },
 });
 

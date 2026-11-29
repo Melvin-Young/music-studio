@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FailureReason } from "../domain/jobs.ts";
 import { headVersion, toText } from "../domain/lyrics.ts";
 import { GlassCard } from "./components/GlassCard.tsx";
-import { Icon } from "./components/Icon.tsx";
+import type { SingStatus } from "./data/singRepository";
+import { formatClock } from "./recording";
+import { SingComposer } from "./SingComposer";
+import { playSungTake } from "./singPlayback";
+import "./SingTab.css";
 import { ListRow } from "./components/ListRow.tsx";
 import { PillButton } from "./components/PillButton.tsx";
 import { SectionHeader } from "./components/SectionHeader.tsx";
@@ -45,12 +49,50 @@ export function SingTab({
   repo: ProjectRepository;
   onRecordVocal: () => void;
 }) {
-  const [direction, setDirection] = useState("");
+  const [status, setStatus] = useState<SingStatus | null>(null);
+  const [statusError, setStatusError] = useState("");
+  const [now, setNow] = useState(Date.now);
+  const active = state.jobs.some((job) => job.state === "queued" || job.state === "running");
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  useEffect(
+    () =>
+      repo.watchSing(
+        state.projectId,
+        (value) => {
+          setStatus(value);
+          setStatusError("");
+        },
+        (error) => setStatusError(error.message),
+      ),
+    [repo, state.projectId],
+  );
   // Unknown until the backend answers; only a definite "not connected" earns the notice.
   const [configured, setConfigured] = useState<boolean | null>(null);
   const head = headVersion(state.history);
-  const lyrics = toText(head.snapshot).trim();
   const jobs = [...state.jobs].reverse();
+  const requested = useRef(false);
+  const latestCard = useRef<HTMLElement>(null);
+  const latestId = jobs[0]?.id;
+  useEffect(() => {
+    if (latestId && requested.current) {
+      requested.current = false;
+      latestCard.current?.scrollIntoView({
+        block: "start",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    }
+  }, [latestId]);
+
+  function submit(lyricVersionId: WorkspaceJob["lyricVersionId"], direction: string) {
+    if (store.getState().outbox.some((w) => w.kind === "submitJob")) return;
+    requested.current = true;
+    store.dispatch({ kind: "write", write: { kind: "submitJob", lyricVersionId, direction } });
+  }
 
   useEffect(() => {
     let live = true;
@@ -76,55 +118,48 @@ export function SingTab({
   return (
     <div className="panel content-panel">
       <SectionHeader title="Sung demo" />
-      <GlassCard>
-        <form
-          className="card-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            store.dispatch({
-              kind: "write",
-              write: { kind: "submitJob", lyricVersionId: head.id, direction: direction.trim() },
-            });
-          }}
-        >
-          <label className="meta" htmlFor="direction">
-            Direction: genre, mood, voice
-          </label>
-          <input
-            id="direction"
-            className="text-field"
-            placeholder="e.g. warm acoustic, hopeful, soft female vocal"
-            value={direction}
-            onChange={(e) => setDirection(e.currentTarget.value)}
-          />
-          <p className="hint">
-            {lyrics === ""
-              ? "Write some lyrics first; the demo sings the current sheet."
-              : "The demo uses this saved lyric version. Review the sung words before accepting."}
-          </p>
-          {configured === false && (
-            <div className="unconnected">
-              <p>Song generation isn't connected yet. You can still record your own vocal.</p>
-              <PillButton onClick={onRecordVocal}>
-                <Icon name="mic" /> Record your own vocal
-              </PillButton>
-            </div>
-          )}
-          <PillButton type="submit" variant="primary" disabled={lyrics === ""}>
-            Generate a sung demo from these lyrics
-          </PillButton>
-        </form>
-      </GlassCard>
-
-      <SectionHeader title="Requests" />
+      <SingComposer
+        head={head}
+        status={status}
+        projectId={state.projectId}
+        repo={repo}
+        saving={state.save.kind !== "saved"}
+        unconnected={configured === false}
+        onRecordVocal={onRecordVocal}
+        onGenerate={(direction) => submit(head.id, direction)}
+      />
+      {statusError && <p role="alert">{statusError}</p>}
+      <SectionHeader
+        title="Takes"
+        detail={status ? `${status.remaining} renders left` : undefined}
+      />
       {jobs.length === 0 && (
         <GlassCard>
           <p className="hint">No demos requested yet.</p>
         </GlassCard>
       )}
       {jobs.map((job) => (
-        <GlassCard key={job.id} aria-label={`Demo request: ${STATE_TEXT[job.state]}`}>
-          <ListRow title={STATE_TEXT[job.state]} subtitle={when(job.createdAt)} />
+        <GlassCard
+          ref={job.id === latestId ? latestCard : undefined}
+          key={job.id}
+          aria-label={`Demo request: ${STATE_TEXT[job.state]}`}
+        >
+          <ListRow
+            title={status?.currentJobId === job.id ? "Current song" : STATE_TEXT[job.state]}
+            subtitle={when(job.createdAt)}
+          />
+          {(job.state === "running" || job.state === "queued") && (
+            <p role="status">
+              {job.state === "queued" ? "Waiting to render" : "Rendering the whole song"} ·{" "}
+              {formatClock((now - job.createdAt) / 1000)}
+            </p>
+          )}
+          {job.renderedAt !== undefined && job.firstCaptureAt !== undefined && (
+            <p>
+              {job.savedAt === undefined ? "Ready in" : "Made in"}{" "}
+              {formatClock(((job.savedAt ?? job.renderedAt) - job.firstCaptureAt) / 1000)}
+            </p>
+          )}
           <div className="meta">{versionLabel(job)}</div>
           {job.direction !== "" && <div className="meta">Direction: {job.direction}</div>}
           {job.state === "failed" && (
@@ -134,33 +169,49 @@ export function SingTab({
           )}
           {job.state === "succeeded" &&
             (job.resultUrl ? (
-              // biome-ignore lint/a11y/useMediaCaption: generated singing has no caption track; the lyrics are on the sheet.
-              <audio controls src={job.resultUrl} aria-label="Sung demo" />
+              <>
+                {/* biome-ignore lint/a11y/useMediaCaption: the adjacent take transcript and words provide a text alternative. */}
+                <audio controls src={job.resultUrl} aria-label="Sung demo" />
+                <PillButton
+                  onClick={() => {
+                    void playSungTake(state, job);
+                    store.dispatch({ kind: "navigate", tab: "lyrics" });
+                  }}
+                  disabled={!state.history.versions[job.lyricVersionId]}
+                >
+                  Play over lyrics
+                </PillButton>
+              </>
             ) : (
               <p className="hint">The audio for this demo is no longer stored.</p>
             ))}
           {job.state === "succeeded" && job.take && (
             <>
-              <p role="status">Take: {job.take.status.replaceAll("_", " ")}</p>
-              <p>{job.take.match.detail}</p>
+              {job.take.status === "rejected" && <p role="status">Take: rejected</p>}
+              {job.take.match.status === "unavailable" ? (
+                <p role="status">Lyric check unavailable. {job.take.match.detail}</p>
+              ) : (
+                job.take.status !== "accepted" && (
+                  <p className="hint">Compare the transcript with what you hear.</p>
+                )
+              )}
               {job.take.match.lockedMismatch && (
                 <p>Locked words differ from the transcript. Listen and review before accepting.</p>
               )}
-              <p>
-                Matched: {job.take.match.words.filter((word) => word.kind === "matched").length}
-                {", "}
-                missing: {job.take.match.words.filter((word) => word.kind === "missing").length}
-                {", "}
-                changed: {job.take.match.words.filter((word) => word.kind === "changed").length}
-                {", "}
-                words outside accepted lyrics:{" "}
-                {(job.take.match.unexpected ?? job.take.match.extra).length}.
-              </p>
-              {(job.take.match.repeatedLines?.length ?? 0) > 0 && (
+              {job.take.match.status === "checked" && (
                 <p>
-                  Repeated accepted lines: {job.take.match.repeatedLines?.length}. Repeats are
-                  informational and do not require review.
+                  Matched: {job.take.match.words.filter((word) => word.kind === "matched").length}
+                  {", "}
+                  missing: {job.take.match.words.filter((word) => word.kind === "missing").length}
+                  {", "}
+                  changed: {job.take.match.words.filter((word) => word.kind === "changed").length}
+                  {", "}
+                  words outside accepted lyrics:{" "}
+                  {(job.take.match.unexpected ?? job.take.match.extra).length}.
                 </p>
+              )}
+              {(job.take.match.repeatedLines?.length ?? 0) > 0 && (
+                <p>Repeated lines: {job.take.match.repeatedLines?.length}. Repeats are allowed.</p>
               )}
               <details>
                 <summary>Word comparison and transcript</summary>
@@ -187,7 +238,7 @@ export function SingTab({
               <div className="row">
                 <PillButton
                   variant="primary"
-                  disabled={job.take.status === "accepted"}
+                  disabled={status?.currentJobId === job.id || !job.resultUrl}
                   onClick={() =>
                     store.dispatch({
                       kind: "write",
@@ -214,18 +265,10 @@ export function SingTab({
           )}
           {(job.state === "succeeded" || job.state === "failed") && (
             <PillButton
-              onClick={() =>
-                store.dispatch({
-                  kind: "write",
-                  write: {
-                    kind: "submitJob",
-                    lyricVersionId: job.lyricVersionId,
-                    direction: job.direction,
-                  },
-                })
-              }
+              disabled={status?.remaining === 0}
+              onClick={() => submit(job.lyricVersionId, job.direction)}
             >
-              Regenerate whole song
+              Regenerate whole song{status ? ` · ${status.remaining} left` : ""}
             </PillButton>
           )}
           {(job.state === "queued" || job.state === "running") && (

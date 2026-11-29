@@ -74,6 +74,7 @@ export type SaveState =
  * flight while `sending` is true.
  */
 export interface WorkspaceState {
+  currentJobId: JobId | null;
   projectId: ProjectId;
   title: string;
   history: LyricHistory;
@@ -136,6 +137,7 @@ export function initialState(
   view: { tab: Tab; selectedLineId: LineId | null },
 ): WorkspaceState {
   return {
+    currentJobId: workspace.project.currentJobId ?? null,
     projectId: workspace.project.id,
     title: workspace.project.title,
     history: historyFrom(workspace),
@@ -325,8 +327,32 @@ function recoverFromConflict(
 
 /** Takes repository-owned fields, and optimistic ones only when no write of them is pending. */
 function adoptServer(state: WorkspaceState, workspace: ProjectWorkspace): WorkspaceState {
+  // A newly accepted provider draft commits its version on the server. Adopt an unseen
+  // head when no local lyric edit is in flight, preserving undo/redo for ordinary echoes.
+  const serverHead = workspace.lyricVersions.find(
+    (version) => version.id === workspace.project.headLyricVersionId,
+  );
+  const freshHead =
+    serverHead?.reason.kind === "insert-suggestion" &&
+    serverHead.reason.suggestionKind === "vibe draft" &&
+    serverHead.parentId === state.history.headId &&
+    !state.history.versions[serverHead.id] &&
+    !isPending(state, "commit") &&
+    !isPending(state, "setHead");
+  let history = freshHead ? historyFrom(workspace) : state.history;
+  const missingTakeVersions = new Set(
+    workspace.jobs.map((job) => job.lyricVersionId).filter((id) => !history.versions[id]),
+  );
+  if (missingTakeVersions.size) {
+    const versions = { ...history.versions };
+    for (const version of workspace.lyricVersions)
+      if (missingTakeVersions.has(version.id)) versions[version.id] = version;
+    history = { ...history, versions };
+  }
   return {
     ...state,
+    history,
+    currentJobId: workspace.project.currentJobId ?? null,
     sources: workspace.sources,
     jobs: workspace.jobs,
     title: isPending(state, "rename") ? state.title : workspace.project.title,

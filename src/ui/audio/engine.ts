@@ -72,7 +72,11 @@ const toAudioBuffer = (ctx: BaseAudioContext, pcm: PcmBuffer): AudioBuffer => {
 export const bpmOf = (backingId: BackingId | null): number =>
   BACKINGS.find((b) => b.id === backingId)?.bpm ?? DEFAULT_BPM;
 
+import type { LyricSnapshot } from "../../domain/lyrics";
+import type { SingCue } from "../../domain/singCues";
+
 export type PlayTarget =
+  | { kind: "song"; snapshot: LyricSnapshot; cues: SingCue[] }
   | { kind: "audition"; backingId: BackingId }
   | { kind: "mix" }
   | { kind: "source"; sourceId: SourceId };
@@ -203,6 +207,15 @@ function playBuffer(
   node.start(ctx.currentTime + SCHEDULE_AHEAD, span.offset, span.length);
   nodes.push(node);
   return span.length;
+}
+
+export function playSong(url: string, snapshot: LyricSnapshot, cues: SingCue[]) {
+  return begin({ kind: "song", snapshot, cues }, async (ctx) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("The take could not be loaded.");
+    const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+    return () => playBuffer(ctx, buffer);
+  });
 }
 
 export function audition(backingId: BackingId) {

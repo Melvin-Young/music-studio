@@ -158,6 +158,9 @@ const jobFields = {
   deadlineAt: v.number(),
   interactionId: v.optional(v.string()),
   renderStartedAt: v.optional(v.number()),
+  firstCaptureAt: v.optional(v.number()),
+  snapshotAt: v.optional(v.number()),
+  savedAt: v.optional(v.number()),
   renderedAt: v.optional(v.number()),
   transcription: v.optional(
     v.object({ interactionId: v.string(), startedAt: v.number(), finishedAt: v.number() }),

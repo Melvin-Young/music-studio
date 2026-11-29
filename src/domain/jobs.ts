@@ -32,6 +32,9 @@ export interface JobFields {
   interactionId?: string;
   renderStartedAt?: number;
   renderedAt?: number;
+  firstCaptureAt?: number;
+  snapshotAt?: number;
+  savedAt?: number;
   transcription?: { interactionId: string; startedAt: number; finishedAt: number };
   take?: {
     id: TakeId;
@@ -94,6 +97,9 @@ const jobFields = (job: JobFields): JobFields => ({
   attempts: job.attempts,
   createdAt: job.createdAt,
   deadlineAt: job.deadlineAt,
+  ...(job.firstCaptureAt !== undefined ? { firstCaptureAt: job.firstCaptureAt } : {}),
+  ...(job.snapshotAt !== undefined ? { snapshotAt: job.snapshotAt } : {}),
+  ...(job.savedAt !== undefined ? { savedAt: job.savedAt } : {}),
   ...(job.interactionId ? { interactionId: job.interactionId } : {}),
   ...(job.renderStartedAt !== undefined ? { renderStartedAt: job.renderStartedAt } : {}),
   ...(job.renderedAt !== undefined ? { renderedAt: job.renderedAt } : {}),

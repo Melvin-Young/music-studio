@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
   vJobDoc,
+  vJobId,
   vLyricVersion,
   vLyricVersionId,
   vMix,
@@ -11,6 +12,20 @@ import {
 
 // Every table keys rows by a client-visible domain `id`; Convex `_id`s never leave the backend.
 export default defineSchema({
+  singDrafts: defineTable({
+    projectId: vProjectId,
+    vibe: v.string(),
+    state: v.union(
+      v.literal("pending"),
+      v.literal("failed"),
+      v.literal("ready"),
+      v.literal("accepted"),
+    ),
+    responseId: v.optional(v.string()),
+    text: v.optional(v.string()),
+    error: v.optional(v.string()),
+    acceptedVersionId: v.optional(vLyricVersionId),
+  }).index("by_project", ["projectId"]),
   generationBudget: defineTable({
     name: v.literal("lyria"),
     reserved: v.number(),
@@ -21,6 +36,7 @@ export default defineSchema({
     title: v.string(),
     createdAt: v.number(),
     updatedAt: v.number(),
+    currentJobId: v.optional(vJobId),
     headLyricVersionId: vLyricVersionId,
     mix: vMix,
     lastContext: v.optional(v.string()),

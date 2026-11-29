@@ -30,7 +30,15 @@ function toWorkspace(
 ): ProjectWorkspace {
   const { id, title, createdAt, updatedAt, headLyricVersionId, mix } = stored.project;
   return {
-    project: { id, title, createdAt, updatedAt, headLyricVersionId, mix },
+    project: {
+      id,
+      title,
+      createdAt,
+      updatedAt,
+      headLyricVersionId,
+      mix,
+      ...(stored.project.currentJobId ? { currentJobId: stored.project.currentJobId } : {}),
+    },
     lyricVersions: stored.lyricVersions,
     sources: stored.sources.map((source): WorkspaceSource => {
       if (source.kind === "text") {
@@ -159,6 +167,10 @@ export function createConvexRepository(pageOrigin: string): ProjectRepository {
       await client.mutation(api.jobs.cancel, input);
     },
 
+    watchSing: (projectId, listener, onError) =>
+      client.onUpdate(api.sing.status, { projectId }, listener, onError),
+    proposeLyrics: (input) => client.mutation(api.sing.propose, input),
+    acceptLyrics: (input) => client.mutation(api.sing.accept, input),
     providerStatus: () => client.query(api.jobs.providerStatus, {}),
     async reviewJob(input) {
       await client.mutation(api.jobs.review, input);

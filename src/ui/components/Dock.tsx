@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { BACKINGS } from "../../audio/backings/catalog.ts";
 import { audition, playMix, stop, type TransportState, transport } from "../audio/engine.ts";
 import { formatClock, type Recorder } from "../recording.ts";
+import { playSungTake } from "../singPlayback";
 import { audioSources, type Tab, type WorkspaceState } from "../state/workspace.ts";
 import { Icon } from "./Icon.tsx";
 import { TabBar } from "./TabBar.tsx";
@@ -35,6 +36,8 @@ const nowPlayingLabel = (state: TransportState, workspace: WorkspaceState): stri
   switch (target.kind) {
     case "audition":
       return `Audition: ${BACKINGS.find((b) => b.id === target.backingId)?.title ?? "backing"}`;
+    case "song":
+      return "Sung take";
     case "mix":
       return "Mix";
     case "source": {
@@ -63,8 +66,16 @@ export function Dock({
   const canPlayMix = state.mix.backingId !== null || state.mix.takes.length > 0;
   const inSounds = state.tab === "sounds" && state.mix.backingId !== null;
 
+  const song =
+    (state.tab === "lyrics" || state.tab === "sing") &&
+    state.jobs.find(
+      (job) => job.id === state.currentJobId && job.state === "succeeded" && job.resultUrl,
+    );
+  const playLabel =
+    song && playing.target === null ? "Current song" : nowPlayingLabel(playing, state);
   const play = () => {
-    if (inSounds && state.mix.backingId) void audition(state.mix.backingId);
+    if (song) void playSungTake(state, song);
+    else if (inSounds && state.mix.backingId) void audition(state.mix.backingId);
     else void playMix(state.mix, audioSources(state));
   };
 
@@ -79,9 +90,14 @@ export function Dock({
       </div>
       <div className="transport">
         {playing.target === null ? (
-          <button type="button" className="play-control" onClick={play} disabled={!canPlayMix}>
+          <button
+            type="button"
+            className="play-control"
+            onClick={play}
+            disabled={!canPlayMix && !song}
+          >
             <Icon name="play" />
-            <span className="visually-hidden">Play {nowPlayingLabel(playing, state)}</span>
+            <span className="visually-hidden">Play {playLabel}</span>
           </button>
         ) : (
           <button type="button" className="play-control" onClick={stop}>
@@ -90,7 +106,7 @@ export function Dock({
           </button>
         )}
         <span className="what">
-          {playing.loading ? "Preparing…" : nowPlayingLabel(playing, state)}
+          {playing.loading ? "Preparing…" : playLabel}
           {playing.error !== null && ` (could not play: ${playing.error})`}
         </span>
         <span className="position">

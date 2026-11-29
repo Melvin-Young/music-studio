@@ -14,6 +14,8 @@ import type * as lyrics from "../lyrics.js";
 import type * as mix from "../mix.js";
 import type * as model from "../model.js";
 import type * as projects from "../projects.js";
+import type * as sing from "../sing.js";
+import type * as singWriter from "../singWriter.js";
 import type * as sources from "../sources.js";
 import type * as validators from "../validators.js";
 
@@ -30,6 +32,8 @@ declare const fullApi: ApiFromModules<{
   mix: typeof mix;
   model: typeof model;
   projects: typeof projects;
+  sing: typeof sing;
+  singWriter: typeof singWriter;
   sources: typeof sources;
   validators: typeof validators;
 }>;

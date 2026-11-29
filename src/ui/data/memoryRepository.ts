@@ -306,6 +306,16 @@ export function createMemoryRepository(
       throw new Error("No rendered take to review in offline mode");
     },
 
+    watchSing: (_projectId, listener) => {
+      listener({ remaining: 300, currentJobId: null, draft: null });
+      return () => {};
+    },
+    async proposeLyrics() {
+      throw new Error("Connect the lyric writer to propose lyrics.");
+    },
+    async acceptLyrics() {
+      throw new Error("No lyric draft is available offline.");
+    },
     providerStatus: async () => ({ configured: false }),
 
     subscribe(projectId, listener) {

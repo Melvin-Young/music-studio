@@ -45,7 +45,11 @@ function handle(request: AudioRequest) {
       return sendPcm(request.id, fullRender(specOf(request.backingId)), true);
     case "preview": {
       const spec = specOf(request.backingId);
-      return sendPcm(request.id, renderBackingPreview(spec, spec.hookBar, request.bars), false);
+      return sendPcm(
+        request.id,
+        renderBackingPreview(spec, request.fromBar ?? spec.hookBar, request.bars),
+        false,
+      );
     }
     case "mixdown": {
       const { id, mix } = request;

@@ -3,7 +3,9 @@ import { DEFAULT_BPM } from "../../audio/mixdown.ts";
 import { frameCount, type PcmBuffer } from "../../audio/pcm.ts";
 import { decodeWav } from "../../audio/wav.ts";
 import { type BackingId, dbToGain, type SourceId, ticksToSeconds } from "../../domain/ids.ts";
+import type { LyricSnapshot } from "../../domain/lyrics";
 import type { Mix, Take } from "../../domain/mix.ts";
+import type { SingCue } from "../../domain/singCues";
 import type { FrameRange } from "../../domain/sources.ts";
 import type { WorkspaceAudioSource } from "../data/repository.ts";
 import { renderBacking, renderPreview } from "./audioWorker.ts";
@@ -72,12 +74,9 @@ const toAudioBuffer = (ctx: BaseAudioContext, pcm: PcmBuffer): AudioBuffer => {
 export const bpmOf = (backingId: BackingId | null): number =>
   BACKINGS.find((b) => b.id === backingId)?.bpm ?? DEFAULT_BPM;
 
-import type { LyricSnapshot } from "../../domain/lyrics";
-import type { SingCue } from "../../domain/singCues";
-
 export type PlayTarget =
   | { kind: "song"; snapshot: LyricSnapshot; cues: SingCue[] }
-  | { kind: "audition"; backingId: BackingId }
+  | { kind: "audition"; backingId: BackingId; fromBar?: number }
   | { kind: "mix" }
   | { kind: "source"; sourceId: SourceId };
 
@@ -172,11 +171,11 @@ export function stop() {
 
 /** Starts `target`; anything already playing stops first. */
 async function begin(target: PlayTarget, prepare: (ctx: AudioContext) => Promise<() => number>) {
-  const ctx = audioContext();
   const mine = ++generation;
   silence();
   set({ ...IDLE, target, loading: true });
   try {
+    const ctx = audioContext();
     const start = await prepare(ctx);
     if (mine !== generation) return;
     const duration = start();
@@ -218,9 +217,14 @@ export function playSong(url: string, snapshot: LyricSnapshot, cues: SingCue[]) 
   });
 }
 
-export function audition(backingId: BackingId) {
-  return begin({ kind: "audition", backingId }, async (ctx) => {
-    const buffer = toAudioBuffer(ctx, await renderPreview(backingId));
+export function audition(backingId: BackingId, fromBar?: number) {
+  const target = {
+    kind: "audition" as const,
+    backingId,
+    ...(fromBar === undefined ? {} : { fromBar }),
+  };
+  return begin(target, async (ctx) => {
+    const buffer = toAudioBuffer(ctx, await renderPreview(backingId, fromBar));
     return () => playBuffer(ctx, buffer);
   });
 }

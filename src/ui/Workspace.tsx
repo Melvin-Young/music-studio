@@ -1,7 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ProjectId, SourceId, TakeId } from "../domain/ids.ts";
+import { playbackMix } from "../domain/MixArrangement.ts";
 import type { SourceRef } from "../domain/sources.ts";
-import { playSource, stop, updateLiveMix } from "./audio/engine.ts";
+import { playSource, resetTransport, updateLiveMix } from "./audio/engine.ts";
 import { Dock } from "./components/Dock.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { StageShell } from "./components/StageShell.tsx";
@@ -13,6 +14,7 @@ import { useRecorder } from "./recording.ts";
 import { SingTab } from "./SingTab.tsx";
 import { SoundsTab } from "./SoundsTab.tsx";
 import { SourcesTab } from "./SourcesTab.tsx";
+import { selectedSongSource } from "./state/MixArrangement.ts";
 import type { WorkspaceStore } from "./state/store.ts";
 import { audioSources, type Tab, type WorkspaceState } from "./state/workspace.ts";
 import { type AssistMode, readView, writeView } from "./viewMemory.ts";
@@ -30,6 +32,12 @@ export const useWorkspaceState = (store: WorkspaceStore): WorkspaceState =>
 export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspaceProps) {
   const state = useWorkspaceState(store);
   const recorder = useRecorder(store);
+  const playState = useMemo(() => {
+    const song = selectedSongSource(state.mix, state.jobs);
+    return song
+      ? { ...state, mix: playbackMix(state.mix), sources: [...state.sources, song] }
+      : state;
+  }, [state]);
   const { projectId, tab, selectedLineId, mix } = state;
   // Mix highlights the take just added from Sources, once; leaving Mix forgets it.
   const [addedTakeId, setAddedTakeId] = useState<TakeId | null>(null);
@@ -48,10 +56,14 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
   }, [tab]);
 
   // Playback is a page-wide singleton; a song switch remounts Workspace and must not inherit it.
-  useEffect(() => stop, []);
+  useEffect(() => resetTransport, []);
 
   useEffect(() => {
-    updateLiveMix(mix, audioSources(store.getState()));
+    const current = store.getState();
+    const song = selectedSongSource(mix, current.jobs);
+    const sources = audioSources(current);
+    if (song) sources.push(song);
+    updateLiveMix(playbackMix(mix), sources);
   }, [mix, store]);
 
   useEffect(() => {
@@ -85,7 +97,7 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
           onNewSong={onNewSong}
         />
       }
-      dock={<Dock state={state} recorder={recorder} onNavigate={navigate} />}
+      dock={<Dock state={playState} recorder={recorder} onNavigate={navigate} />}
     >
       {state.notice !== null && (
         <div className="notice" role="status">
@@ -124,7 +136,13 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
         )}
         {tab === "sounds" && <SoundsTab store={store} state={state} />}
         {tab === "mix" && (
-          <MixTab store={store} state={state} addedTakeId={addedTakeId} onNavigate={navigate} />
+          <MixTab
+            recorder={recorder}
+            store={store}
+            state={playState}
+            addedTakeId={addedTakeId}
+            onNavigate={navigate}
+          />
         )}
         {tab === "sing" && (
           <SingTab

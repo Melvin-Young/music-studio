@@ -1,11 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { BACKINGS } from "../audio/backings/catalog.ts";
-import type { PcmBuffer } from "../audio/pcm.ts";
-import { type Db, db, PPQ, type TakeId, type Tick } from "../domain/ids.ts";
-import type { Take } from "../domain/mix.ts";
-import type { MixdownStage } from "../workers/protocol.ts";
-import { exportMix } from "./audio/audioWorker.ts";
-import { loadSource, playMix, stop } from "./audio/engine.ts";
+import { type Db, db, PPQ, sampleFrame, type TakeId, type Tick } from "../domain/ids.ts";
+import { playMix, resetTransport, stop } from "./audio/engine.ts";
 import { useTransport } from "./components/Dock.tsx";
 import { GlassCard } from "./components/GlassCard.tsx";
 import { Icon } from "./components/Icon.tsx";
@@ -13,7 +9,12 @@ import { ListRow } from "./components/ListRow.tsx";
 import { PillButton } from "./components/PillButton.tsx";
 import { SectionHeader } from "./components/SectionHeader.tsx";
 import { Slider } from "./components/Slider.tsx";
-import { formatClock } from "./recording.ts";
+import { MixExport } from "./MixExport.tsx";
+import { MixPunch } from "./MixPunch.tsx";
+import { MixSong } from "./MixSongs.tsx";
+import { MixTimeline } from "./MixTimeline.tsx";
+import { formatClock, type Recorder } from "./recording.ts";
+import type { RenderedJob } from "./state/MixArrangement.ts";
 import type { WorkspaceStore } from "./state/store.ts";
 import { audioSources, type MixEdit, type Tab, type WorkspaceState } from "./state/workspace.ts";
 
@@ -31,37 +32,14 @@ export function formatPosition(position: Tick, beatsPerBar: number): string {
 }
 
 const formatDb = (value: Db) => `${value > 0 ? "+" : ""}${value} dB`;
-const formatBytes = (bytes: number) =>
-  bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.round(bytes / 1000)} kB`;
-
-type ExportState =
-  | { kind: "idle" }
-  | { kind: "running"; stage: MixdownStage | "loading takes" }
-  | { kind: "done"; bytes: Uint8Array; fileName: string; seconds: number }
-  | { kind: "failed"; message: string };
-
-const STAGE_TEXT: Record<MixdownStage | "loading takes", string> = {
-  "loading takes": "Loading recordings…",
-  "rendering backing": "Rendering the backing…",
-  mixing: "Mixing…",
-  encoding: "Writing the WAV…",
-};
-
-function download(bytes: Uint8Array, name: string) {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "audio/wav" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
 export function MixTab({
   store,
   state,
   addedTakeId,
+  recorder,
   onNavigate,
 }: {
+  recorder: Recorder;
   store: WorkspaceStore;
   state: WorkspaceState;
   /** The take just added from Sources, highlighted so the author sees where it landed. */
@@ -69,8 +47,10 @@ export function MixTab({
   onNavigate: (tab: Tab) => void;
 }) {
   const { mix } = state;
+  const stored = store.getState().mix;
+  const fullSong = !!stored.activeSong;
+  const songJobs = state.jobs.filter((j): j is RenderedJob => j.state === "succeeded");
   const playing = useTransport();
-  const [exporting, setExporting] = useState<ExportState>({ kind: "idle" });
   const addedRef = useRef<HTMLElement>(null);
   const backing = BACKINGS.find((b) => b.id === mix.backingId);
   const beatsPerBar = backing?.meter[0] ?? 4;
@@ -83,26 +63,6 @@ export function MixTab({
     if (addedTakeId !== null) addedRef.current?.scrollIntoView({ block: "nearest" });
   }, [addedTakeId]);
 
-  const runExport = async () => {
-    setExporting({ kind: "running", stage: "loading takes" });
-    try {
-      const byId = new Map(sources.map((s) => [s.id, s]));
-      const takes: { take: Take; pcm: PcmBuffer }[] = [];
-      for (const take of mix.takes) {
-        const source = byId.get(take.sourceId);
-        if (source) takes.push({ take, pcm: await loadSource(source) });
-      }
-      const result = await exportMix(mix, takes, (stage) =>
-        setExporting({ kind: "running", stage }),
-      );
-      const fileName = `${state.title.trim() || "Untitled song"}.wav`;
-      download(result.bytes, fileName);
-      setExporting({ kind: "done", bytes: result.bytes, fileName, seconds: result.seconds });
-    } catch (error) {
-      setExporting({ kind: "failed", message: String(error) });
-    }
-  };
-
   const chooseBacking = (
     <PillButton onClick={() => onNavigate("sounds")}>Choose a backing</PillButton>
   );
@@ -110,6 +70,9 @@ export function MixTab({
     <PillButton onClick={() => onNavigate("sources")}>Add a recording</PillButton>
   );
 
+  const songs = songJobs
+    .filter((j) => j.id !== stored.activeSong)
+    .map((job) => <MixSong key={job.id} job={job} lane={stored.songLanes?.[job.id]} edit={edit} />);
   if (empty) {
     return (
       <div className="panel content-panel">
@@ -124,12 +87,22 @@ export function MixTab({
             {addRecording}
           </div>
         </GlassCard>
+        {songs.length > 0 && <SectionHeader title="Full songs" />}
+        {songs}
       </div>
     );
   }
 
   return (
     <div className="panel content-panel">
+      <SectionHeader title={fullSong ? "Full song" : "Arrangement"} />
+      <MixTimeline
+        state={state}
+        backing={backing}
+        sources={sources}
+        edit={edit}
+        fullSong={fullSong}
+      />
       <div className="row">
         {mixPlaying ? (
           <PillButton variant="primary" onClick={stop}>
@@ -140,9 +113,23 @@ export function MixTab({
             <Icon name="play" /> Play mix
           </PillButton>
         )}
+        {fullSong ? (
+          <PillButton
+            onClick={() => {
+              resetTransport();
+              edit({ kind: "selectPerformance" });
+            }}
+          >
+            Back to performance
+          </PillButton>
+        ) : (
+          backing && <MixPunch state={state} recorder={recorder} beats={beatsPerBar} />
+        )}
       </div>
-
-      <SectionHeader title="Backing" />
+      {recorder.status.kind === "idle" && recorder.status.error && (
+        <p role="alert">{recorder.status.error}</p>
+      )}
+      {!fullSong && <SectionHeader title="Backing" />}
       {backing ? (
         <GlassCard>
           <ListRow
@@ -161,13 +148,15 @@ export function MixTab({
           />
         </GlassCard>
       ) : (
-        <GlassCard>
-          <p className="hint">No backing yet; the mix plays your recordings alone.</p>
-          {chooseBacking}
-        </GlassCard>
+        !fullSong && (
+          <GlassCard>
+            <p className="hint">No backing yet; the mix plays your recordings alone.</p>
+            {chooseBacking}
+          </GlassCard>
+        )
       )}
 
-      <SectionHeader title="Takes" />
+      <SectionHeader title={fullSong ? "Song controls" : "Takes"} />
       {mix.takes.length === 0 && (
         <GlassCard>
           <p className="hint">No recordings in the mix yet.</p>
@@ -217,43 +206,117 @@ export function MixTab({
                 {take.muted ? "Muted" : "Mute"}
               </PillButton>
               <PillButton
-                variant="destructive"
-                onClick={() => edit({ kind: "removeTake", takeId: take.id })}
+                aria-pressed={!!take.solo}
+                onClick={() =>
+                  edit({
+                    kind: "region",
+                    takeId: take.id,
+                    change: { kind: "setSolo", solo: !take.solo },
+                  })
+                }
               >
-                Remove take
+                Solo
               </PillButton>
+              {!fullSong && (
+                <PillButton
+                  aria-pressed={!!take.vocalChain}
+                  onClick={() =>
+                    edit({
+                      kind: "region",
+                      takeId: take.id,
+                      change: { kind: "setChain", enabled: !take.vocalChain },
+                    })
+                  }
+                >
+                  Vocal chain {take.vocalChain ? "on" : "off"}
+                </PillButton>
+              )}
+              {!fullSong && (
+                <PillButton
+                  variant="destructive"
+                  onClick={() => edit({ kind: "removeTake", takeId: take.id })}
+                >
+                  Remove take
+                </PillButton>
+              )}
               {source && (
                 <span className="meta">
                   {formatClock((take.trimEnd - take.trimStart) / source.sampleRate)} long
                 </span>
               )}
             </div>
+            {take.vocalChain && (
+              <span className="meta">Low-cut EQ, gentle compression and room reverb applied.</span>
+            )}
+            {source && (
+              <details className="mix-trims">
+                <summary>Trim recording</summary>
+                <label className="level">
+                  Start{" "}
+                  <Slider
+                    aria-label={`${name} trim start`}
+                    min={0}
+                    max={take.trimEnd - 1}
+                    step={1}
+                    value={take.trimStart}
+                    aria-valuetext={`${(take.trimStart / source.sampleRate).toFixed(2)} seconds`}
+                    onChange={(e) =>
+                      edit({
+                        kind: "region",
+                        takeId: take.id,
+                        change: {
+                          kind: "setTrim",
+                          trimStart: sampleFrame(+e.target.value),
+                          trimEnd: take.trimEnd,
+                        },
+                      })
+                    }
+                  />
+                  <output>{(take.trimStart / source.sampleRate).toFixed(2)} s</output>
+                </label>
+                <label className="level">
+                  End{" "}
+                  <Slider
+                    aria-label={`${name} trim end`}
+                    min={take.trimStart + 1}
+                    max={source.lengthFrames}
+                    step={1}
+                    value={take.trimEnd}
+                    aria-valuetext={`${(take.trimEnd / source.sampleRate).toFixed(2)} seconds`}
+                    onChange={(e) =>
+                      edit({
+                        kind: "region",
+                        takeId: take.id,
+                        change: {
+                          kind: "setTrim",
+                          trimStart: take.trimStart,
+                          trimEnd: sampleFrame(+e.target.value),
+                        },
+                      })
+                    }
+                  />
+                  <output>{(take.trimEnd / source.sampleRate).toFixed(2)} s</output>
+                </label>
+              </details>
+            )}
           </GlassCard>
         );
       })}
 
-      <SectionHeader title="Export" />
-      <GlassCard className="row">
-        <div className="export-status" role="status" data-kind={exporting.kind}>
-          {exporting.kind === "idle" && "Exports the whole mix as a WAV file to your downloads."}
-          {exporting.kind === "running" && STAGE_TEXT[exporting.stage]}
-          {exporting.kind === "done" &&
-            `${exporting.fileName} ready · ${formatClock(exporting.seconds)} · ${formatBytes(exporting.bytes.byteLength)} · download started`}
-          {exporting.kind === "failed" && `Export failed: ${exporting.message}`}
-        </div>
-        <PillButton
-          variant="primary"
-          disabled={exporting.kind === "running"}
-          onClick={() => void runExport()}
-        >
-          Export WAV
-        </PillButton>
-        {exporting.kind === "done" && (
-          <PillButton onClick={() => download(exporting.bytes, exporting.fileName)}>
-            Download again
-          </PillButton>
-        )}
-      </GlassCard>
+      {songs.length > 0 && <SectionHeader title="Full songs" />}
+      {songs}
+      <MixExport
+        key={JSON.stringify([
+          state.title,
+          mix.backingId,
+          mix.backingGainDb,
+          mix.takes,
+          mix.limiter,
+        ])}
+        mix={mix}
+        sources={sources}
+        title={state.title}
+      />
     </div>
   );
 }

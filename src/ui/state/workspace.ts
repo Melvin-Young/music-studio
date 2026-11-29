@@ -30,6 +30,8 @@ import type {
   WorkspaceSource,
 } from "../data/repository.ts";
 
+import { type ArrangementEdit, editRegion } from "./MixArrangement.ts";
+
 export type Tab = "lyrics" | "sources" | "sounds" | "mix" | "sing";
 export const TABS: readonly Tab[] = ["lyrics", "sources", "sounds", "mix", "sing"];
 
@@ -49,6 +51,7 @@ export type Write = { seq: number } & (
   | { kind: "addText"; text: string }
   | {
       kind: "addAudio";
+      placement?: Tick;
       bytes: Blob;
       mimeType: string;
       sampleRate: number;
@@ -96,6 +99,7 @@ export const audioSources = (state: WorkspaceState): WorkspaceAudioSource[] =>
   state.sources.filter((s): s is WorkspaceAudioSource => s.kind === "audio");
 
 export type MixEdit =
+  | ArrangementEdit
   | { kind: "setBacking"; backingId: BackingId | null }
   | { kind: "setBackingGain"; gainDb: Db }
   | { kind: "addTake"; sourceId: SourceId; startTick: Tick; lengthFrames: SampleFrame }
@@ -238,20 +242,37 @@ function withHistory(state: WorkspaceState, history: LyricHistory, env: Env): Wo
   return enqueue(next, write, typing ? env.now + TYPING_DEBOUNCE_MS : 0);
 }
 
-const updateTake = (mix: Mix, takeId: TakeId, update: (take: Take) => Take): Mix => ({
-  ...mix,
-  takes: mix.takes.map((t) => (t.id === takeId ? update(t) : t)),
-});
+function updateTake(mix: Mix, takeId: TakeId, update: (take: Take) => Take): Mix {
+  const song = mix.activeSong && mix.songLanes?.[mix.activeSong];
+  if (song && mix.activeSong && song.take.id === takeId) {
+    return {
+      ...mix,
+      songLanes: { ...mix.songLanes, [mix.activeSong]: { ...song, take: update(song.take) } },
+    };
+  }
+  return { ...mix, takes: mix.takes.map((t) => (t.id === takeId ? update(t) : t)) };
+}
 
 function applyMixEdit(mix: Mix, edit: MixEdit, newId: () => string): Mix {
   switch (edit.kind) {
+    case "selectSong":
+      return {
+        ...mix,
+        activeSong: edit.jobId,
+        songLanes: { ...mix.songLanes, [edit.jobId]: edit.lane },
+      };
+    case "selectPerformance":
+      return { ...mix, activeSong: null };
+    case "region":
+      return updateTake(mix, edit.takeId, (t) => editRegion(t, edit.change));
     case "setBacking":
-      return { ...mix, backingId: edit.backingId };
+      return { ...mix, ...(mix.activeSong ? { activeSong: null } : {}), backingId: edit.backingId };
     case "setBackingGain":
       return { ...mix, backingGainDb: edit.gainDb };
     case "addTake":
       return {
         ...mix,
+        ...(mix.activeSong ? { activeSong: null } : {}),
         takes: [
           ...mix.takes,
           {

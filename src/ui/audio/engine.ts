@@ -2,11 +2,19 @@ import { BACKINGS } from "../../audio/backings/catalog.ts";
 import { DEFAULT_BPM } from "../../audio/mixdown.ts";
 import { frameCount, type PcmBuffer } from "../../audio/pcm.ts";
 import { decodeWav } from "../../audio/wav.ts";
-import { type BackingId, dbToGain, type SourceId, ticksToSeconds } from "../../domain/ids.ts";
+import {
+  type BackingId,
+  dbToGain,
+  type SourceId,
+  type TakeId,
+  ticksToSeconds,
+} from "../../domain/ids.ts";
+import { audible, hasSolo } from "../../domain/MixArrangement.ts";
 import type { Mix, Take } from "../../domain/mix.ts";
 import type { FrameRange } from "../../domain/sources.ts";
 import type { WorkspaceAudioSource } from "../data/repository.ts";
 import { renderBacking, renderPreview } from "./audioWorker.ts";
+import { prepareVocal } from "./MixVocal.ts";
 
 /**
  * Compressed recordings decode at this fixed rate on every device, so a source's stored
@@ -43,13 +51,19 @@ export async function decodeRecording(bytes: ArrayBuffer, mimeType: string): Pro
 
 const sourcePcm = new Map<string, Promise<PcmBuffer>>();
 
-export function loadSource(source: WorkspaceAudioSource): Promise<PcmBuffer> {
+export function loadSource(
+  source: Pick<WorkspaceAudioSource, "url" | "label" | "storageId" | "mimeType">,
+): Promise<PcmBuffer> {
   const url = source.url;
   if (url === null) return Promise.reject(new Error(`${source.label} is no longer stored`));
   let pcm = sourcePcm.get(source.storageId);
   if (!pcm) {
     pcm = fetch(url)
-      .then((response) => response.arrayBuffer())
+      .then((response) => {
+        if (!response.ok)
+          throw new Error(`Could not load ${source.label} (HTTP ${response.status})`);
+        return response.arrayBuffer();
+      })
       .then((bytes) => decodeRecording(bytes, source.mimeType));
     sourcePcm.set(source.storageId, pcm);
     pcm.catch(() => sourcePcm.delete(source.storageId));
@@ -57,7 +71,10 @@ export function loadSource(source: WorkspaceAudioSource): Promise<PcmBuffer> {
   return pcm;
 }
 
+const audioBuffers = new WeakMap<PcmBuffer, AudioBuffer>();
 const toAudioBuffer = (ctx: BaseAudioContext, pcm: PcmBuffer): AudioBuffer => {
+  const cached = audioBuffers.get(pcm);
+  if (cached) return cached;
   const buffer = ctx.createBuffer(
     pcm.channels.length,
     Math.max(1, frameCount(pcm)),
@@ -66,6 +83,7 @@ const toAudioBuffer = (ctx: BaseAudioContext, pcm: PcmBuffer): AudioBuffer => {
   for (const [c, channel] of pcm.channels.entries()) {
     buffer.copyToChannel(new Float32Array(channel), c);
   }
+  audioBuffers.set(pcm, buffer);
   return buffer;
 };
 
@@ -79,6 +97,7 @@ export type PlayTarget =
 
 export interface TransportState {
   target: PlayTarget | null;
+  cursor: number;
   /** Context time at which position 0 of the target played. */
   origin: number;
   duration: number;
@@ -96,11 +115,18 @@ interface LiveMix {
   mix: Mix;
   backingGain: GainNode | null;
   takes: LiveTake[];
-  buffers: Map<SourceId, AudioBuffer>;
+  buffers: Map<TakeId, AudioBuffer>;
   backing: AudioBuffer | null;
 }
 
-const IDLE: TransportState = { target: null, origin: 0, duration: 0, loading: false, error: null };
+const IDLE: TransportState = {
+  target: null,
+  cursor: 0,
+  origin: 0,
+  duration: 0,
+  loading: false,
+  error: null,
+};
 /** Short ramps keep level changes free of clicks. */
 const RAMP_SECONDS = 0.02;
 /** Lead time so every node of a start lands on the same audio frame. */
@@ -109,6 +135,8 @@ const SCHEDULE_AHEAD = 0.05;
 let state: TransportState = IDLE;
 let nodes: AudioScheduledSourceNode[] = [];
 let live: LiveMix | null = null;
+let preparing: Mix | null = null;
+let punching = false;
 let generation = 0;
 let endTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
@@ -125,8 +153,8 @@ export const transport = {
     return () => listeners.delete(listener);
   },
   position(): number {
-    if (state.target === null || state.loading || context === null) return 0;
-    return Math.max(0, Math.min(state.duration, context.currentTime - state.origin));
+    if (state.target === null || state.loading || context === null) return state.cursor;
+    return Math.max(state.cursor, Math.min(state.duration, context.currentTime - state.origin));
   },
 };
 
@@ -147,6 +175,8 @@ function silence() {
   stopNodes();
   clearTimeout(endTimer);
   live = null;
+  preparing = null;
+  punching = false;
 }
 
 function armEnd(seconds: number) {
@@ -154,36 +184,58 @@ function armEnd(seconds: number) {
   const mine = generation;
   endTimer = setTimeout(
     () => {
-      if (mine === generation) stop();
+      if (mine === generation) resetTransport();
     },
     seconds * 1000 + 100,
   );
 }
 
-export function stop() {
+export function resetTransport() {
   generation++;
   silence();
   set(IDLE);
 }
 
+export function stop() {
+  const position = transport.position();
+  const wasMix = state.target?.kind === "mix";
+  const duration = state.duration;
+  resetTransport();
+  if (wasMix) set({ ...IDLE, cursor: position, duration });
+}
+
+export function cueMix(seconds: number, duration: number) {
+  resetTransport();
+  set({ ...IDLE, cursor: seconds, duration });
+}
+
 /** Starts `target`; anything already playing stops first. */
-async function begin(target: PlayTarget, prepare: (ctx: AudioContext) => Promise<() => number>) {
+async function begin(
+  target: PlayTarget,
+  prepare: (ctx: AudioContext) => Promise<(at: number) => number>,
+  from = 0,
+  countIn?: MixCountIn,
+) {
   const ctx = audioContext();
   const mine = ++generation;
   silence();
-  set({ ...IDLE, target, loading: true });
+  set({ ...IDLE, cursor: from, target, loading: true });
   try {
     const start = await prepare(ctx);
     if (mine !== generation) return;
-    const duration = start();
+    const first = ctx.currentTime + SCHEDULE_AHEAD;
+    const downbeat = first + (countIn ? countIn.beats * countIn.beatSeconds : 0);
+    const duration = start(downbeat);
+    if (countIn) scheduleCountIn(ctx, countIn, first, downbeat);
     set({
       target,
-      origin: ctx.currentTime + SCHEDULE_AHEAD,
+      cursor: from,
+      origin: downbeat - from,
       duration,
       loading: false,
       error: null,
     });
-    armEnd(duration);
+    armEnd(Math.max(0, duration - from) + downbeat - ctx.currentTime);
   } catch (error) {
     if (mine !== generation) return;
     silence();
@@ -224,14 +276,21 @@ export function playSource(source: WorkspaceAudioSource, range?: FrameRange) {
 }
 
 const takeWindow = (take: Take, buffer: AudioBuffer, bpm: number) => {
+  if (take.vocalChain)
+    return { at: ticksToSeconds(take.startTick, bpm), offset: 0, length: buffer.duration };
   const offset = take.trimStart / buffer.sampleRate;
   const end = Math.min(take.trimEnd / buffer.sampleRate, buffer.duration);
   return { at: ticksToSeconds(take.startTick, bpm), offset, length: Math.max(0, end - offset) };
 };
 
 /** Schedules the mix from `from` seconds into the song and returns its total length. */
-function scheduleMix(ctx: AudioContext, mix: LiveMix, from: number): number {
-  const startAt = ctx.currentTime + SCHEDULE_AHEAD;
+function scheduleMix(
+  ctx: AudioContext,
+  mix: LiveMix,
+  from: number,
+  startAt = ctx.currentTime + SCHEDULE_AHEAD,
+): number {
+  const solo = hasSolo(mix.mix.takes);
   const bpm = bpmOf(mix.mix.backingId);
   let duration = 0;
   mix.backingGain = null;
@@ -239,7 +298,7 @@ function scheduleMix(ctx: AudioContext, mix: LiveMix, from: number): number {
     const node = ctx.createBufferSource();
     node.buffer = mix.backing;
     const gain = ctx.createGain();
-    gain.gain.value = dbToGain(mix.mix.backingGainDb);
+    gain.gain.value = solo ? 0 : dbToGain(mix.mix.backingGainDb);
     node.connect(gain).connect(ctx.destination);
     if (from < mix.backing.duration) node.start(startAt, from);
     nodes.push(node);
@@ -248,14 +307,14 @@ function scheduleMix(ctx: AudioContext, mix: LiveMix, from: number): number {
   }
   mix.takes = [];
   for (const take of mix.mix.takes) {
-    const buffer = mix.buffers.get(take.sourceId);
+    const buffer = mix.buffers.get(take.id);
     if (!buffer) continue;
     const window = takeWindow(take, buffer, bpm);
     duration = Math.max(duration, window.at + window.length);
     const node = ctx.createBufferSource();
     node.buffer = buffer;
     const gain = ctx.createGain();
-    gain.gain.value = take.muted ? 0 : dbToGain(take.gainDb);
+    gain.gain.value = audible(take, solo) ? dbToGain(take.gainDb) : 0;
     node.connect(gain).connect(ctx.destination);
     const skip = Math.max(0, from - window.at);
     if (skip < window.length) {
@@ -271,22 +330,59 @@ function scheduleMix(ctx: AudioContext, mix: LiveMix, from: number): number {
   return duration;
 }
 
-export function playMix(mix: Mix, sources: readonly WorkspaceAudioSource[]) {
-  return begin({ kind: "mix" }, async (ctx) => {
-    const byId = new Map(sources.map((s) => [s.id, s]));
-    const buffers = new Map<SourceId, AudioBuffer>();
-    await Promise.all(
-      mix.takes.map(async (take) => {
-        const source = byId.get(take.sourceId);
-        if (source) buffers.set(take.sourceId, toAudioBuffer(ctx, await loadSource(source)));
-      }),
-    );
-    const backing = mix.backingId ? toAudioBuffer(ctx, await renderBacking(mix.backingId)) : null;
-    return () => {
-      live = { mix, backingGain: null, takes: [], buffers, backing };
-      return scheduleMix(ctx, live, 0);
-    };
-  });
+interface MixCountIn {
+  beats: number;
+  beatSeconds: number;
+  onScheduled: (downbeat: number) => void;
+}
+
+function scheduleCountIn(ctx: AudioContext, count: MixCountIn, first: number, downbeat: number) {
+  for (let beat = 0; beat < count.beats; beat++) {
+    const at = first + beat * count.beatSeconds;
+    const click = ctx.createOscillator();
+    const gain = ctx.createGain();
+    click.frequency.value = beat === 0 ? 1050 : 760;
+    gain.gain.setValueAtTime(0.12, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.055);
+    click.connect(gain).connect(ctx.destination);
+    click.start(at);
+    click.stop(at + 0.06);
+    nodes.push(click);
+  }
+  count.onScheduled(downbeat);
+}
+
+export function playMix(
+  mix: Mix,
+  sources: readonly WorkspaceAudioSource[],
+  from = state.target === null ? state.cursor : 0,
+  countIn?: MixCountIn,
+) {
+  return begin(
+    { kind: "mix" },
+    async (ctx) => {
+      preparing = mix;
+      punching = !!countIn;
+      const byId = new Map(sources.map((s) => [s.id, s]));
+      const buffers = new Map<TakeId, AudioBuffer>();
+      await Promise.all(
+        mix.takes.map(async (take) => {
+          const source = byId.get(take.sourceId);
+          if (!source) throw new Error("A recording in this mix is unavailable.");
+          const { pcm } = await prepareVocal(take, await loadSource(source));
+          buffers.set(take.id, toAudioBuffer(ctx, pcm));
+        }),
+      );
+      const backing = mix.backingId ? toAudioBuffer(ctx, await renderBacking(mix.backingId)) : null;
+      return (at) => {
+        preparing = null;
+        live = { mix, backingGain: null, takes: [], buffers, backing };
+        return scheduleMix(ctx, live, from, at);
+      };
+    },
+    from,
+    countIn,
+  );
 }
 
 const sameTiming = (a: Take, b: Take) =>
@@ -300,14 +396,27 @@ const sameTiming = (a: Take, b: Take) =>
  * backing, or take-set changes reschedule from the current position.
  */
 export function updateLiveMix(mix: Mix, sources: readonly WorkspaceAudioSource[]) {
-  if (live === null || context === null || state.target?.kind !== "mix") return;
+  if (context === null || state.target?.kind !== "mix" || punching) return;
+  if (preparing && preparing !== mix && JSON.stringify(preparing) !== JSON.stringify(mix)) {
+    void playMix(mix, sources, transport.position());
+    return;
+  }
+  if (!live) return;
   const ctx = context;
   const current = live;
   if (
     mix.backingId !== current.mix.backingId ||
-    mix.takes.some((t) => !current.buffers.has(t.sourceId))
+    mix.takes.some((t) => {
+      const previous = current.mix.takes.find((p) => p.id === t.id);
+      return (
+        !previous ||
+        previous.sourceId !== t.sourceId ||
+        previous.vocalChain !== t.vocalChain ||
+        (t.vocalChain && !sameTiming(t, previous))
+      );
+    })
   ) {
-    void playMix(mix, sources);
+    void playMix(mix, sources, transport.position());
     return;
   }
   const sameShape =
@@ -325,8 +434,9 @@ export function updateLiveMix(mix: Mix, sources: readonly WorkspaceAudioSource[]
     armEnd(duration - position);
     return;
   }
+  const solo = hasSolo(mix.takes);
   current.backingGain?.gain.setTargetAtTime(
-    dbToGain(mix.backingGainDb),
+    solo ? 0 : dbToGain(mix.backingGainDb),
     ctx.currentTime,
     RAMP_SECONDS,
   );
@@ -335,7 +445,7 @@ export function updateLiveMix(mix: Mix, sources: readonly WorkspaceAudioSource[]
     if (!playing) return;
     playing.take = take;
     playing.gain.gain.setTargetAtTime(
-      take.muted ? 0 : dbToGain(take.gainDb),
+      audible(take, solo) ? dbToGain(take.gainDb) : 0,
       ctx.currentTime,
       RAMP_SECONDS,
     );

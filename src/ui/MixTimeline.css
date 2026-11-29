@@ -1,0 +1,191 @@
+.mix-arrangement {
+  gap: 0.6rem;
+  overflow: hidden;
+}
+.mix-tools,
+.mix-tools > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+.mix-tools {
+  font-weight: 650;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.mix-tools :where(div > span) {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+.mix-tools button {
+  font-size: 1.05rem;
+  min-width: var(--tap);
+  padding: 0.25rem;
+}
+.mix-scroll {
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+.mix-grid {
+  position: relative;
+  padding-bottom: 0.6rem;
+  isolation: isolate;
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--inactive) 32%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--inactive) 12%, transparent) 1px,
+      transparent 1px
+    );
+  background-size:
+    var(--mix-bar) 100%,
+    var(--mix-step) 100%;
+}
+.mix-ruler,
+.mix-sections {
+  position: relative;
+  height: 2.75rem;
+}
+.mix-ruler > span,
+.mix-sections > span {
+  position: absolute;
+  padding: 0.4rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.mix-ruler input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: crosshair;
+}
+.mix-ruler:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+}
+.mix-sections {
+  height: 1.45rem;
+  color: var(--ink-soft);
+}
+.mix-sections span {
+  font-size: 0.68rem;
+  background: var(--chrome);
+  border-radius: 0.4rem;
+  padding: 0.12rem 0.4rem;
+}
+.mix-lane {
+  position: relative;
+  padding-bottom: 0.4rem;
+}
+.mix-lane-title {
+  position: sticky;
+  left: 0.4rem;
+  width: max-content;
+  max-width: 60vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-soft);
+  font-size: 0.73rem;
+  padding: 0.4rem 0 0.3rem;
+}
+.mix-lane-title b {
+  margin-left: 0.35rem;
+  color: var(--ink);
+}
+.mix-lane .mix-strip {
+  overflow: hidden;
+  display: block;
+  position: relative;
+  padding: 0;
+  min-height: 0;
+  height: 2.75rem;
+  max-width: none;
+  border-radius: 0.45rem;
+  color: var(--ink);
+  background: var(--selection);
+}
+.mix-strip[data-type="vocal"] {
+  background: color-mix(in srgb, #9468e0 45%, var(--surface));
+  touch-action: pan-y;
+  cursor: grab;
+}
+.mix-strip[data-type="song"] {
+  background: color-mix(in srgb, #577ed4 45%, var(--surface));
+  touch-action: pan-y;
+  cursor: grab;
+}
+.mix-strip:active {
+  transform: none;
+  filter: brightness(1.12);
+  cursor: grabbing;
+}
+.mix-strip[data-muted="true"] {
+  opacity: 0.5;
+}
+.mix-wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+.mix-wave-status {
+  font-size: 0.7rem;
+  position: sticky;
+  left: 0.4rem;
+}
+.mix-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.mix-cursor::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+}
+.mix-punch p {
+  margin: 0 0 0.6rem;
+}
+.mix-trims summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.mix-trims summary::before {
+  content: "▸";
+  width: 1rem;
+}
+.mix-trims[open] summary::before {
+  content: "▾";
+}
+.mix-song-wave {
+  height: 2.75rem;
+  color: var(--ink);
+  background: var(--selection);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}

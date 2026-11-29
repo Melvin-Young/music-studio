@@ -23,7 +23,7 @@ export function usePlayhead(playing: boolean): number {
     });
     return () => cancelAnimationFrame(frame);
   }, [playing]);
-  return position;
+  return playing ? position : transport.getState().cursor;
 }
 
 const nowPlayingLabel = (state: TransportState, workspace: WorkspaceState): string => {

@@ -93,8 +93,8 @@ export function createWorkspaceStore(
       case "addText":
         await repo.addTextSource({ projectId, text: write.text });
         return null;
-      case "addAudio":
-        await repo.addAudioSource({
+      case "addAudio": {
+        const sourceId = await repo.addAudioSource({
           projectId,
           bytes: write.bytes,
           mimeType: write.mimeType,
@@ -102,7 +102,18 @@ export function createWorkspaceStore(
           lengthFrames: write.lengthFrames,
           label: write.label,
         });
+        if (write.placement !== undefined)
+          dispatch({
+            kind: "mix",
+            edit: {
+              kind: "addTake",
+              sourceId,
+              startTick: write.placement,
+              lengthFrames: write.lengthFrames,
+            },
+          });
         return null;
+      }
       case "submitJob":
         await repo.submitJob({
           requestId: write.requestId,

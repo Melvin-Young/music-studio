@@ -49,7 +49,7 @@
     <h2>Overall</h2>
     <div class="verdict" data-overall></div>
     <textarea id="notes" placeholder="Anything: what to steal from which, what feels wrong, a reference you like…"></textarea>
-    <button class="send" id="send">Send reactions</button>
+    <button type="button" class="send" id="send">Send reactions</button>
     <div class="status" id="status" role="status"></div>
   </section>
 </main>
@@ -68,7 +68,7 @@ const chipRow = (list, sel, key) => list.map((c) => `<button class="chip${sel.in
 
 function render() {
   seg.innerHTML = DIRS.map((d) => `<button class="${shown === d ? "on" : ""}" data-show="${d}">${d.toUpperCase()}</button>`).join("");
-  document.querySelectorAll(".col").forEach((c) => c.classList.toggle("shown", c.dataset.dir === shown));
+  document.querySelectorAll(".col").forEach((c) => { c.classList.toggle("shown", c.dataset.dir === shown); });
   for (const d of DIRS) document.querySelector(`[data-verdict="${d}"]`).innerHTML = chipRow(REASONS, reactions[d].chips, d);
   document.querySelector("[data-overall]").innerHTML = chipRow(OVERALL, overall.chips, "overall");
 }

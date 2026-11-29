@@ -14,6 +14,7 @@ import type {
   RhymeOptions,
   WordRank,
 } from "./types.ts";
+import { isSuggestionWord } from "./vocabulary.ts";
 
 /** One pronunciation of one word, reduced to the parts every rhyme kind compares. */
 interface RhymeForm {
@@ -133,6 +134,9 @@ export function buildRhymeIndex(dict: CmuDict, rank: WordRank): RhymeIndex {
     const pron = parsePronunciation(dict[key] as string);
     if (pron === null) continue;
     const word = key.replace(/\(\d+\)$/, "");
+    // CMUdict is a pronunciation inventory, not an editorial vocabulary. Keep weak forms
+    // available to line analysis, but never let an all-unstressed variant supply a rhyme.
+    if (!isSuggestionWord(word) || !pron.stress.some((s) => s !== "0")) continue;
     if (word === key) words.push(word);
     const form = rhymeForm(word, pron);
     add(byTail, form.tail, form);
@@ -244,7 +248,8 @@ const FINDERS: Readonly<
  * 2. Unranked words by exact score, then plain lowercase spellings before ones with an apostrophe,
  *    before ones with digits, dots, or hyphens; then larger word families; then shorter
  *    spellings; then alphabetical.
- * Nothing is filtered out; rare words only sort later.
+ * Vocabulary and weak-form filtering happens when the index is built; rarity alone never
+ * excludes an attested word. Phonetic buckets still outrank frequency, including multi rhymes.
  */
 function ranked(
   scored: Scored,
@@ -300,7 +305,9 @@ export function findRhymes(
   opts: RhymeOptions = {},
 ): RhymeGroups {
   const limit = opts.limit ?? DEFAULT_LIMIT;
-  const queries = pronunciations.map((p) => rhymeForm(word, p));
+  const queries = pronunciations
+    .filter((p) => p.stress.some((s) => s !== "0"))
+    .map((p) => rhymeForm(word, p));
   const collect = (kind: RhymeKind): Scored => {
     const scored: Scored = new Map();
     for (const q of queries) FINDERS[kind](q, index, scored);

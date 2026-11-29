@@ -11,7 +11,7 @@ const FIXTURE: CmuDict = {
   tire: "T AY1 ER0",
   tires: "T AY1 ER0 Z",
   tired: "T AY1 ER0 D",
-  byer: "B AY1 ER0",
+  crier: "K R AY1 ER0",
   "fly-er": "F L AY1 ER0",
   afire: "AH0 F AY1 ER0",
   heart: "HH AA1 R T",
@@ -94,7 +94,7 @@ describe("analyzeWord", () => {
 describe("rhymes", () => {
   it("finds perfect rhymes with a different onset and leaves out the word itself", () => {
     const perfect = words(groupsOf(prosody.rhymes("fire")).perfect);
-    expect(perfect).toEqual(expect.arrayContaining(["higher", "tire", "byer"]));
+    expect(perfect).toEqual(expect.arrayContaining(["higher", "tire", "crier"]));
     expect(perfect).not.toContain("afire");
     expect(perfect).not.toContain("fire");
   });
@@ -105,26 +105,21 @@ describe("rhymes", () => {
     }
   });
 
-  it("ranks everyday words ahead of rare or punctuated spellings at equal score", () => {
+  it("keeps attested rare words and excludes unattested punctuated spellings", () => {
     const perfect = words(groupsOf(prosody.rhymes("fire")).perfect);
-    expect(perfect.indexOf("tire")).toBeLessThan(perfect.indexOf("byer"));
-    expect(perfect.indexOf("byer")).toBeLessThan(perfect.indexOf("fly-er"));
+    expect(perfect.indexOf("tire")).toBeLessThan(perfect.indexOf("crier"));
+    expect(perfect).not.toContain("fly-er");
   });
 
   it("orders rhymes of equal phonetic quality by word rank, unranked words after", () => {
     const ranked = createProsody(
       FIXTURE,
       new Map([
-        ["byer", 0],
+        ["crier", 0],
         ["higher", 1],
       ]),
     );
-    expect(words(groupsOf(ranked.rhymes("fire")).perfect)).toEqual([
-      "byer",
-      "higher",
-      "tire",
-      "fly-er",
-    ]);
+    expect(words(groupsOf(ranked.rhymes("fire")).perfect)).toEqual(["crier", "higher", "tire"]);
   });
 
   it("keeps a closer phonetic match ahead of a more common one", () => {

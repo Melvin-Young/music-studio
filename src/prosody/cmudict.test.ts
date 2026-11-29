@@ -47,7 +47,7 @@ describe("prosody over the real CMUdict", () => {
   it.each([
     ["city", 5, ["pretty", "pity"]],
     ["heart", 5, ["part", "start"]],
-    ["love", 3, ["above", "of"]],
+    ["love", 3, ["dove", "shove"]],
     ["fire", 5, ["higher"]],
   ])("puts everyday perfect rhymes for %s in its top %i", (word, top, expected) => {
     expect(group(word, "perfect").slice(0, top)).toEqual(expect.arrayContaining(expected));

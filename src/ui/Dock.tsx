@@ -110,7 +110,7 @@ export function Dock({
             recorder.start();
           }}
         >
-          <Icon name="mic" />
+          <Icon name={recording ? "stop" : "mic"} />
           {recording ? `Stop ${formatClock(recorder.elapsedMs / 1000)}` : "Record"}
         </button>
       </div>

@@ -109,10 +109,42 @@ export const vJobFailure = v.object({
   reason: v.union(
     v.literal("provider_unconfigured"),
     v.literal("provider_error"),
+    v.literal("spending_limit"),
     v.literal("timeout"),
     v.literal("lyric_mismatch_rejected"),
   ),
   detail: v.string(),
+});
+
+export const vLyricMatch = v.object({
+  status: v.union(v.literal("checked"), v.literal("unavailable")),
+  words: v.array(
+    v.object({
+      expected: v.string(),
+      position: v.number(),
+      heard: v.string(),
+      lineId: vLineId,
+      locked: v.boolean(),
+      kind: v.union(v.literal("matched"), v.literal("missing"), v.literal("changed")),
+    }),
+  ),
+  extra: v.array(v.string()),
+  repeatedLines: v.optional(v.array(v.string())),
+  unexpected: v.optional(v.array(v.string())),
+  transcript: v.array(v.object({ text: v.string(), start: v.number(), end: v.number() })),
+  lockedMismatch: v.boolean(),
+  detail: v.string(),
+});
+
+export const vGeneratedTake = v.object({
+  id: vTakeId,
+  status: v.union(
+    v.literal("needs_review"),
+    v.literal("ready"),
+    v.literal("accepted"),
+    v.literal("rejected"),
+  ),
+  match: vLyricMatch,
 });
 
 const jobFields = {
@@ -124,6 +156,13 @@ const jobFields = {
   attempts: v.number(),
   createdAt: v.number(),
   deadlineAt: v.number(),
+  interactionId: v.optional(v.string()),
+  renderStartedAt: v.optional(v.number()),
+  renderedAt: v.optional(v.number()),
+  transcription: v.optional(
+    v.object({ interactionId: v.string(), startedAt: v.number(), finishedAt: v.number() }),
+  ),
+  take: v.optional(vGeneratedTake),
 };
 
 export const vJobDoc = v.union(

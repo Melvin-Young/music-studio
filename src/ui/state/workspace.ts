@@ -50,8 +50,9 @@ export type Write = { seq: number } & (
       lengthFrames: SampleFrame;
       label: string;
     }
-  | { kind: "submitJob"; lyricVersionId: LyricVersionId; direction: string }
+  | { kind: "submitJob"; lyricVersionId: LyricVersionId; direction: string; requestId?: JobId }
   | { kind: "cancelJob"; jobId: JobId }
+  | { kind: "reviewJob"; jobId: JobId; decision: "accepted" | "rejected" }
 );
 
 type WriteBody = Write extends infer W ? (W extends Write ? Omit<W, "seq"> : never) : never;
@@ -354,7 +355,15 @@ export function reduce(state: WorkspaceState, action: WorkspaceAction, env: Env)
       return done(enqueue({ ...state, mix }, { kind: "mix", mix }, 0));
     }
     case "write":
-      return done(enqueue(state, action.write, 0));
+      return done(
+        enqueue(
+          state,
+          action.write.kind === "submitJob"
+            ? { ...action.write, requestId: action.write.requestId ?? (env.newId() as JobId) }
+            : action.write,
+          0,
+        ),
+      );
     case "server":
       return done(adoptServer(state, action.workspace));
     case "sendStarted":

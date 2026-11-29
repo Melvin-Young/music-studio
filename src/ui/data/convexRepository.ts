@@ -160,6 +160,9 @@ export function createConvexRepository(pageOrigin: string): ProjectRepository {
     },
 
     providerStatus: () => client.query(api.jobs.providerStatus, {}),
+    async reviewJob(input) {
+      await client.mutation(api.jobs.review, input);
+    },
 
     subscribe(projectId, listener) {
       return client.onUpdate(api.projects.get, { projectId }, (stored) => {

@@ -4,7 +4,7 @@ import { err, ok, type Result } from "../domain/result";
 const LYRIA_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const LYRIA_API_REVISION = "2026-05-20";
 const API_KEY_HEADER = "x-goog-api-key";
-const REQUESTED_MIME_TYPE = "audio/wav";
+const REQUESTED_MIME_TYPE = "audio/mp3";
 
 export interface LyriaRequestInput {
   lyrics: LyricSnapshot;

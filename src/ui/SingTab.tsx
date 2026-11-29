@@ -9,6 +9,7 @@ import type { WorkspaceState } from "./state/workspace.ts";
 const FAILURE_TEXT: Record<FailureReason, string> = {
   provider_unconfigured: "Song generation isn't connected yet. Your lyrics and mix are unaffected.",
   provider_error: "The singing service had a problem. Your lyrics and mix are unaffected.",
+  spending_limit: "This deployment has reached its 300-song spending limit.",
   timeout: "The singing service took too long, so the request was stopped.",
   lyric_mismatch_rejected: "The sung words didn't match your lyrics, so the result was set aside.",
 };
@@ -93,7 +94,7 @@ export function SingTab({
         <p className="hint">
           {lyrics === ""
             ? "Write some lyrics first; the demo sings the current sheet."
-            : "The demo sings the current sheet, exactly as it is now."}
+            : "The demo uses this saved lyric version. Review the sung words before accepting."}
         </p>
         {configured === false && (
           <div className="card unconnected">
@@ -124,7 +125,11 @@ export function SingTab({
           </div>
           <div className="meta">{versionLabel(job)}</div>
           {job.direction !== "" && <div className="meta">Direction: {job.direction}</div>}
-          {job.state === "failed" && <p>{FAILURE_TEXT[job.failure.reason]}</p>}
+          {job.state === "failed" && (
+            <p role="status">
+              {FAILURE_TEXT[job.failure.reason]} {job.failure.detail}
+            </p>
+          )}
           {job.state === "succeeded" &&
             (job.resultUrl ? (
               // biome-ignore lint/a11y/useMediaCaption: generated singing has no caption track; the lyrics are on the sheet.
@@ -132,6 +137,96 @@ export function SingTab({
             ) : (
               <p className="hint">The audio for this demo is no longer stored.</p>
             ))}
+          {job.state === "succeeded" && job.take && (
+            <>
+              <p role="status">Take: {job.take.status.replaceAll("_", " ")}</p>
+              <p>{job.take.match.detail}</p>
+              {job.take.match.lockedMismatch && (
+                <p>Locked words differ from the transcript. Listen and review before accepting.</p>
+              )}
+              <p>
+                Matched: {job.take.match.words.filter((word) => word.kind === "matched").length}
+                {", "}
+                missing: {job.take.match.words.filter((word) => word.kind === "missing").length}
+                {", "}
+                changed: {job.take.match.words.filter((word) => word.kind === "changed").length}
+                {", "}
+                words outside accepted lyrics:{" "}
+                {(job.take.match.unexpected ?? job.take.match.extra).length}.
+              </p>
+              {(job.take.match.repeatedLines?.length ?? 0) > 0 && (
+                <p>
+                  Repeated accepted lines: {job.take.match.repeatedLines?.length}. Repeats are
+                  informational and do not require review.
+                </p>
+              )}
+              <details>
+                <summary>Word comparison and transcript</summary>
+                <ul>
+                  {job.take.match.words.map((word) => (
+                    <li key={`${word.lineId}-${word.position}`}>
+                      {word.expected}: {word.kind}
+                      {word.heard && word.kind === "changed" ? ` → ${word.heard}` : ""}
+                      {word.locked ? " (locked)" : ""}
+                    </li>
+                  ))}
+                </ul>
+                {job.take.match.extra.length > 0 && (
+                  <p>Additional words, including repeats: {job.take.match.extra.join(" ")}</p>
+                )}
+                {(job.take.match.repeatedLines?.length ?? 0) > 0 && (
+                  <p>Repeated lines: {job.take.match.repeatedLines?.join(" / ")}</p>
+                )}
+                <p>
+                  Transcript:{" "}
+                  {job.take.match.transcript.map((word) => word.text).join(" ") || "Unavailable"}
+                </p>
+              </details>
+              <div className="row">
+                <button
+                  type="button"
+                  disabled={job.take.status === "accepted"}
+                  onClick={() =>
+                    store.dispatch({
+                      kind: "write",
+                      write: { kind: "reviewJob", jobId: job.id, decision: "accepted" },
+                    })
+                  }
+                >
+                  Accept take
+                </button>
+                <button
+                  type="button"
+                  disabled={job.take.status === "rejected"}
+                  onClick={() =>
+                    store.dispatch({
+                      kind: "write",
+                      write: { kind: "reviewJob", jobId: job.id, decision: "rejected" },
+                    })
+                  }
+                >
+                  Reject take
+                </button>
+              </div>
+            </>
+          )}
+          {(job.state === "succeeded" || job.state === "failed") && (
+            <button
+              type="button"
+              onClick={() =>
+                store.dispatch({
+                  kind: "write",
+                  write: {
+                    kind: "submitJob",
+                    lyricVersionId: job.lyricVersionId,
+                    direction: job.direction,
+                  },
+                })
+              }
+            >
+              Regenerate whole song
+            </button>
+          )}
           {(job.state === "queued" || job.state === "running") && (
             <button
               type="button"

@@ -11,6 +11,11 @@ import {
 
 // Every table keys rows by a client-visible domain `id`; Convex `_id`s never leave the backend.
 export default defineSchema({
+  generationBudget: defineTable({
+    name: v.literal("lyria"),
+    reserved: v.number(),
+    rendered: v.number(),
+  }).index("by_name", ["name"]),
   projects: defineTable({
     id: vProjectId,
     title: v.string(),

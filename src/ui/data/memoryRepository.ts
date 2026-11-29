@@ -302,6 +302,9 @@ export function createMemoryRepository(
     async cancelJob({ jobId }) {
       await applyJobEvent(jobId, { kind: "cancel" });
     },
+    async reviewJob() {
+      throw new Error("No rendered take to review in offline mode");
+    },
 
     providerStatus: async () => ({ configured: false }),
 

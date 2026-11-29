@@ -29,8 +29,8 @@ import type {
   WorkspaceJob,
   WorkspaceSource,
 } from "../data/repository.ts";
-
 import { type ArrangementEdit, editRegion } from "./MixArrangement.ts";
+import { keepSoundsBackingUndo, type SoundsBackingUndo } from "./soundsBacking.ts";
 
 export type Tab = "lyrics" | "sources" | "sounds" | "mix" | "sing";
 export const TABS: readonly Tab[] = ["lyrics", "sources", "sounds", "mix", "sing"];
@@ -81,6 +81,7 @@ export interface WorkspaceState {
   title: string;
   history: LyricHistory;
   mix: Mix;
+  soundsBackingUndo: SoundsBackingUndo | null;
   sources: WorkspaceSource[];
   jobs: WorkspaceJob[];
   outbox: Write[];
@@ -114,6 +115,7 @@ export type WorkspaceAction =
   | { kind: "redo" }
   | { kind: "rename"; title: string }
   | { kind: "mix"; edit: MixEdit }
+  | { kind: "undoBacking" }
   | { kind: "write"; write: WriteBody }
   | { kind: "server"; workspace: ProjectWorkspace }
   | { kind: "sendStarted" }
@@ -144,6 +146,7 @@ export function initialState(
     title: workspace.project.title,
     history: historyFrom(workspace),
     mix: workspace.project.mix,
+    soundsBackingUndo: null,
     sources: workspace.sources,
     jobs: workspace.jobs,
     outbox: [],
@@ -346,12 +349,14 @@ function recoverFromConflict(
 
 /** Takes repository-owned fields, and optimistic ones only when no write of them is pending. */
 function adoptServer(state: WorkspaceState, workspace: ProjectWorkspace): WorkspaceState {
+  const mix = isPending(state, "mix") ? state.mix : workspace.project.mix;
   return {
     ...state,
     sources: workspace.sources,
     jobs: workspace.jobs,
     title: isPending(state, "rename") ? state.title : workspace.project.title,
-    mix: isPending(state, "mix") ? state.mix : workspace.project.mix,
+    mix,
+    soundsBackingUndo: keepSoundsBackingUndo(state.soundsBackingUndo, mix.backingId),
   };
 }
 
@@ -381,7 +386,17 @@ export function reduce(state: WorkspaceState, action: WorkspaceAction, env: Env)
       );
     case "mix": {
       const mix = applyMixEdit(state.mix, action.edit, env.newId);
-      return done(enqueue({ ...state, mix }, { kind: "mix", mix }, 0));
+      const soundsBackingUndo =
+        mix.backingId === state.mix.backingId
+          ? state.soundsBackingUndo
+          : { previousId: state.mix.backingId, selectedId: mix.backingId };
+      return done(enqueue({ ...state, mix, soundsBackingUndo }, { kind: "mix", mix }, 0));
+    }
+    case "undoBacking": {
+      const undo = state.soundsBackingUndo;
+      if (undo === null) return done(state);
+      const mix = { ...state.mix, backingId: undo.previousId };
+      return done(enqueue({ ...state, mix, soundsBackingUndo: null }, { kind: "mix", mix }, 0));
     }
     case "write":
       return done(

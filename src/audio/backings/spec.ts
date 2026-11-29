@@ -1,8 +1,6 @@
 import type { BackingId } from "../../domain/ids.ts";
 import type { VoiceName } from "./voices.ts";
 
-export type Genre = "melodic-dubstep" | "trap" | "lofi-hip-hop" | "house-pop" | "acoustic-ballad";
-
 export type ChordQuality = "maj" | "min" | "maj7" | "min7" | "sus2" | "add9";
 
 export const CHORD_INTERVALS: Record<ChordQuality, readonly number[]> = {
@@ -59,7 +57,7 @@ export interface Section {
 export interface BackingSpec {
   id: BackingId;
   title: string;
-  genre: Genre;
+  genre: string;
   bpm: number;
   /** [beats per bar, beat unit]; every catalog entry is in quarter-note time. */
   meter: readonly [number, number];

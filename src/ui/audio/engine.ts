@@ -91,7 +91,7 @@ export const bpmOf = (backingId: BackingId | null): number =>
   BACKINGS.find((b) => b.id === backingId)?.bpm ?? DEFAULT_BPM;
 
 export type PlayTarget =
-  | { kind: "audition"; backingId: BackingId }
+  | { kind: "audition"; backingId: BackingId; fromBar?: number }
   | { kind: "mix" }
   | { kind: "source"; sourceId: SourceId };
 
@@ -216,11 +216,11 @@ async function begin(
   from = 0,
   countIn?: MixCountIn,
 ) {
-  const ctx = audioContext();
   const mine = ++generation;
   silence();
   set({ ...IDLE, cursor: from, target, loading: true });
   try {
+    const ctx = audioContext();
     const start = await prepare(ctx);
     if (mine !== generation) return;
     const first = ctx.currentTime + SCHEDULE_AHEAD;
@@ -257,9 +257,14 @@ function playBuffer(
   return span.length;
 }
 
-export function audition(backingId: BackingId) {
-  return begin({ kind: "audition", backingId }, async (ctx) => {
-    const buffer = toAudioBuffer(ctx, await renderPreview(backingId));
+export function audition(backingId: BackingId, fromBar?: number) {
+  const target = {
+    kind: "audition" as const,
+    backingId,
+    ...(fromBar === undefined ? {} : { fromBar }),
+  };
+  return begin(target, async (ctx) => {
+    const buffer = toAudioBuffer(ctx, await renderPreview(backingId, fromBar));
     return () => playBuffer(ctx, buffer);
   });
 }

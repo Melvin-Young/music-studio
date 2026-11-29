@@ -10,7 +10,12 @@ Evidence: `.audit/taste.jsonl` (round 1 on 2026-11-20, round 2 on 2026-11-29). P
   - D: the focus line follows playback, Apple Music style.
   - E: rhymes in a spring bottom sheet.
 
+## Locked (2026-11-29)
+- **The Lyrics screen is locked** at commit `6d0bac3`: a stage image, karaoke focus, an inline/full rhyme toggle, a glass dock and a floating tab bar. Other tabs inherit its shell and materials. Change it only on the user's request.
+- **The rhyme engine stays as is** (user, 2026-11-29). Rare names and slang in suggestions are accepted for now.
+
 ## Interpretation (assistant's reading, open to correction)
+
 - Rhyme assist has two presentations with a user toggle: **inline** (D's horizontal rail above the controls) and **full** (E's sheet, with grouped perfect, slant and multisyllabic rhymes and more room). The last choice is remembered.
 - While playing, the focus follows the playhead. While editing, the focus is the line being edited.
 - F (dense, everything readable) was not chosen, so dimming the non-focus lines stays.

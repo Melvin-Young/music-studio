@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { BACKINGS } from "../audio/backings/catalog.ts";
 import type { ProjectId, SourceId, TakeId } from "../domain/ids.ts";
 import type { SourceRef } from "../domain/sources.ts";
 import { playSource, stop, updateLiveMix } from "./audio/engine.ts";
@@ -13,7 +14,7 @@ import { SoundsTab } from "./SoundsTab.tsx";
 import { SourcesTab } from "./SourcesTab.tsx";
 import type { WorkspaceStore } from "./state/store.ts";
 import type { SaveState, Tab, WorkspaceState } from "./state/workspace.ts";
-import { writeView } from "./viewMemory.ts";
+import { type AssistMode, readView, writeView } from "./viewMemory.ts";
 
 export interface WorkspaceProps {
   store: WorkspaceStore;
@@ -52,7 +53,11 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
   // Sources highlights the source a lyric line came from; leaving Sources forgets it.
   const [shownSourceId, setShownSourceId] = useState<SourceId | null>(null);
 
-  useEffect(() => writeView(projectId, { tab, selectedLineId }), [projectId, tab, selectedLineId]);
+  const [assistMode, setAssistMode] = useState<AssistMode>(() => readView(projectId).assistMode);
+  useEffect(
+    () => writeView(projectId, { tab, selectedLineId, assistMode }),
+    [projectId, tab, selectedLineId, assistMode],
+  );
 
   useEffect(() => {
     if (tab !== "mix") setAddedTakeId(null);
@@ -87,7 +92,7 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
   };
 
   return (
-    <div className="workspace">
+    <div className="workspace" data-stage={tab === "lyrics"}>
       <Header
         state={state}
         store={store}
@@ -110,7 +115,15 @@ export function Workspace({ store, repo, onOpenProject, onNewSong }: WorkspacePr
           </div>
         )}
         <TabPanel tab={tab}>
-          {tab === "lyrics" && <LyricsTab store={store} state={state} onShowSource={showSource} />}
+          {tab === "lyrics" && (
+            <LyricsTab
+              assistMode={assistMode}
+              onAssistMode={setAssistMode}
+              store={store}
+              state={state}
+              onShowSource={showSource}
+            />
+          )}
           {tab === "sources" && (
             <SourcesTab
               store={store}
@@ -164,6 +177,7 @@ function Header({
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
 
+  const backing = BACKINGS.find((b) => b.id === state.mix.backingId);
   const commitTitle = (value: string) => {
     setEditing(false);
     const title = value.trim();
@@ -177,29 +191,37 @@ function Header({
 
   return (
     <header className="header">
-      {editing ? (
-        <input
-          className="title-input"
-          aria-label="Song title"
-          defaultValue={state.title}
-          // biome-ignore lint/a11y/noAutofocus: the author just tapped the title to rename it.
-          autoFocus
-          onBlur={(e) => commitTitle(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commitTitle(e.currentTarget.value);
-            if (e.key === "Escape") setEditing(false);
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          className="title-button"
-          aria-label={`Song title: ${state.title}. Tap to rename`}
-          onClick={() => setEditing(true)}
-        >
-          {state.title}
-        </button>
-      )}
+      {state.tab === "lyrics" && <span className="song-art" aria-hidden="true" />}
+      <div className="song-identity">
+        {editing ? (
+          <input
+            className="title-input"
+            aria-label="Song title"
+            defaultValue={state.title}
+            // biome-ignore lint/a11y/noAutofocus: the author just tapped the title to rename it.
+            autoFocus
+            onBlur={(e) => commitTitle(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitTitle(e.currentTarget.value);
+              if (e.key === "Escape") setEditing(false);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="title-button"
+            aria-label={`Song title: ${state.title}. Tap to rename`}
+            onClick={() => setEditing(true)}
+          >
+            {state.title}
+          </button>
+        )}
+        {state.tab === "lyrics" && backing && (
+          <span className="song-backing">
+            {backing.title} · {backing.bpm} BPM
+          </span>
+        )}
+      </div>
       <span className="save-state" role="status" data-kind={state.save.kind}>
         {saveText(state.save)}
       </span>

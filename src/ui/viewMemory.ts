@@ -4,12 +4,15 @@ import { TABS, type Tab } from "./state/workspace.ts";
 const LAST_PROJECT_KEY = "dartfish.lastProject";
 const viewKey = (projectId: ProjectId) => `dartfish.view.${projectId}`;
 
+export type AssistMode = "inline" | "full";
+
 export interface ProjectView {
   tab: Tab;
+  assistMode: AssistMode;
   selectedLineId: LineId | null;
 }
 
-const DEFAULT_VIEW: ProjectView = { tab: "lyrics", selectedLineId: null };
+const DEFAULT_VIEW: ProjectView = { tab: "lyrics", assistMode: "inline", selectedLineId: null };
 
 export function lastProjectId(): ProjectId | null {
   return (localStorage.getItem(LAST_PROJECT_KEY) as ProjectId | null) ?? null;
@@ -30,6 +33,7 @@ export function readView(projectId: ProjectId): ProjectView {
     const line = "selectedLineId" in parsed ? parsed.selectedLineId : null;
     return {
       tab: tab ?? DEFAULT_VIEW.tab,
+      assistMode: "assistMode" in parsed && parsed.assistMode === "full" ? "full" : "inline",
       selectedLineId: typeof line === "string" ? (line as LineId) : null,
     };
   } catch {

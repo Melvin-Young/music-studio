@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type LineId, PPQ } from "../../domain/ids.ts";
 import type { Delivery, DeliveryName, Meter, RhymeKind, StressMark } from "../../prosody/types.ts";
 import type { AssistResult } from "../../workers/protocol.ts";
 import { Icon } from "../components/Icon.tsx";
 import { assist, prosodyReady } from "../prosody/prosodyClient.ts";
+
+import type { AssistMode } from "../viewMemory.ts";
+import { RhymeDialog } from "./RhymeDialog.tsx";
 
 const GROUPS: readonly { kind: RhymeKind; label: string }[] = [
   { kind: "perfect", label: "Perfect" },
@@ -45,12 +48,16 @@ type View = "rhymes" | "rhythm";
 
 export function AssistSheet({
   target,
+  mode,
+  onMode,
   locked,
   meter,
   onReplace,
   onClose,
 }: {
   target: AssistTarget;
+  mode: AssistMode;
+  onMode: (mode: AssistMode) => void;
   locked: boolean;
   meter: Meter;
   onReplace: (replacement: string, kind: RhymeKind) => void;
@@ -61,6 +68,14 @@ export function AssistSheet({
   const [chosen, setChosen] = useState<{ word: string; kind: RhymeKind } | null>(null);
   const [copied, setCopied] = useState(false);
   const { line, word } = target;
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const focusExpand = useRef(false);
+  useEffect(() => {
+    if (mode === "inline" && focusExpand.current) {
+      expandButton.current?.focus();
+      focusExpand.current = false;
+    }
+  }, [mode]);
 
   useEffect(() => {
     let live = true;
@@ -75,12 +90,24 @@ export function AssistSheet({
     };
   }, [line, word, meter]);
 
-  return (
-    <section className="bottom-sheet" aria-label={`Assist for ${word}`}>
+  const content = (close: () => void, toggle: () => void) => (
+    <>
       <div className="sheet-sticky">
         <div className="sheet-head">
-          <h2>{word}</h2>
-          <button type="button" className="quiet" onClick={onClose}>
+          <h2>
+            {view === "rhymes" ? "Rhymes" : "Rhythm"} for “{word}”
+          </h2>
+          <button
+            type="button"
+            className="mode-toggle"
+            ref={expandButton}
+            onClick={toggle}
+            aria-label={mode === "inline" ? "Expand to full sheet" : "Show inline rail"}
+          >
+            {mode === "inline" ? "Full" : "Inline"}{" "}
+            <Icon name={mode === "inline" ? "expand" : "collapse"} />
+          </button>
+          <button type="button" className="quiet" onClick={close}>
             <Icon name="close" />
             <span className="visually-hidden">Close assist</span>
           </button>
@@ -140,7 +167,24 @@ export function AssistSheet({
       {load.kind === "ready" && view === "rhythm" && (
         <Deliveries result={load.result} beatsPerBar={meter.beatsPerBar} />
       )}
+    </>
+  );
+  const label = `Assist for ${word}`;
+  return mode === "inline" ? (
+    <section className="bottom-sheet inline-assist" aria-label={label}>
+      {content(onClose, () => onMode("full"))}
     </section>
+  ) : (
+    <RhymeDialog
+      label={label}
+      onDismiss={onClose}
+      onInline={() => {
+        focusExpand.current = true;
+        onMode("inline");
+      }}
+    >
+      {content}
+    </RhymeDialog>
   );
 }
 
@@ -191,28 +235,33 @@ function Rhymes({
   if (rhymes.kind === "unknown") return null;
   return (
     <>
-      {GROUPS.map(({ kind, label }) => {
-        const candidates = rhymes.groups[kind];
-        if (candidates.length === 0) return null;
-        return (
-          <div key={kind}>
-            <h2>{label}</h2>
-            <div className="chips">
-              {candidates.map((c) => (
-                <button
-                  key={c.word}
-                  type="button"
-                  className="chip"
-                  aria-pressed={chosen?.word === c.word && chosen.kind === kind}
-                  onClick={() => onChoose({ word: c.word, kind })}
-                >
-                  {c.word}
-                </button>
-              ))}
+      <div className="rhyme-groups">
+        {GROUPS.map(({ kind, label }) => {
+          const candidates = rhymes.groups[kind];
+          if (candidates.length === 0) return null;
+          return (
+            <div key={kind}>
+              <h2>{label}</h2>
+              <div className="chips">
+                {candidates.map((c) => (
+                  <button
+                    key={c.word}
+                    type="button"
+                    className="chip"
+                    aria-pressed={chosen?.word === c.word && chosen.kind === kind}
+                    onClick={() => onChoose({ word: c.word, kind })}
+                  >
+                    {c.word}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+      {!GROUPS.some(({ kind }) => rhymes.groups[kind].length > 0) && (
+        <p className="hint">No rhymes found for this word.</p>
+      )}
     </>
   );
 }

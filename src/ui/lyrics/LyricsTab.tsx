@@ -14,7 +14,9 @@ import type { WorkspaceSource } from "../data/repository.ts";
 import { warmProsody } from "../prosody/prosodyClient.ts";
 import type { WorkspaceStore } from "../state/store.ts";
 import type { WorkspaceState } from "../state/workspace.ts";
+import type { AssistMode } from "../viewMemory.ts";
 import { AssistSheet, type AssistTarget } from "./AssistSheet.tsx";
+import { usePlaybackLine } from "./usePlaybackLine.ts";
 import { matchCase, pieces } from "./words.ts";
 
 const DEFAULT_METER: Meter = { bpm: 90, beatsPerBar: 4 };
@@ -43,7 +45,11 @@ export function LyricsTab({
   store,
   state,
   onShowSource,
+  assistMode,
+  onAssistMode,
 }: {
+  assistMode: AssistMode;
+  onAssistMode: (mode: AssistMode) => void;
   store: WorkspaceStore;
   state: WorkspaceState;
   onShowSource: (ref: SourceRef) => void;
@@ -60,6 +66,21 @@ export function LyricsTab({
   useEffect(warmProsody, []);
 
   const backing = BACKINGS.find((b) => b.id === state.mix.backingId);
+  const playbackLine = usePlaybackLine(order, backing);
+  const focusedId =
+    editing?.lineId ??
+    playbackLine ??
+    (state.selectedLineId && order.includes(state.selectedLineId)
+      ? state.selectedLineId
+      : order[0]);
+  useEffect(() => {
+    if (playbackLine && !editing) {
+      sheetRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({
+        block: "nearest",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    }
+  }, [playbackLine, editing]);
   const meter = useMemo<Meter>(
     () => (backing ? { bpm: backing.bpm, beatsPerBar: backing.meter[0] } : DEFAULT_METER),
     [backing],
@@ -183,8 +204,13 @@ export function LyricsTab({
 
   return (
     <>
-      <div className="panel">
+      <div className="panel lyrics-panel">
         <div className="sheet-toolbar">
+          <h2>Lyrics</h2>
+          <span className="meta">
+            Line {focusedId ? order.indexOf(focusedId) + 1 : 0} of {order.length}
+          </span>
+          <span className="spacer" />
           <button
             type="button"
             disabled={!canUndo}
@@ -201,16 +227,7 @@ export function LyricsTab({
             <Icon name="redo" />
             <span className="visually-hidden">Redo</span>
           </button>
-          <span className="spacer" />
-          <span className="meta">
-            {order.length} {order.length === 1 ? "line" : "lines"}
-          </span>
         </div>
-        {order.some((id) => (snapshot.lines[id]?.text ?? "") !== "") && (
-          <p className="hint sheet-hint">
-            Tap a word for rhymes. Tap ⋯ to edit, lock, or move a line.
-          </p>
-        )}
         <p className="visually-hidden" role="status">
           {message ?? ""}
         </p>
@@ -230,6 +247,7 @@ export function LyricsTab({
                 number={index + 1}
                 isFirst={index === 0}
                 isLast={index === order.length - 1}
+                focused={focusedId === id}
                 selected={state.selectedLineId === id}
                 editingCaret={editing?.lineId === id ? editing.caret : null}
                 menuOpen={menuFor === id}
@@ -268,19 +286,34 @@ export function LyricsTab({
             const last = order.at(-1) ?? null;
             if (run({ kind: "insertLines", afterLineId: last, text: "" })) {
               const added = currentOrder().at(-1);
-              if (added) setEditing({ lineId: added, caret: 0 });
+              if (added) {
+                select(added);
+                setEditing({ lineId: added, caret: 0 });
+              }
             }
           }}
         >
           Add a line
         </button>
+        {order.some((id) => (snapshot.lines[id]?.text ?? "") !== "") && (
+          <p className="hint sheet-hint">
+            Tap a word for rhymes. Tap ⋯ to edit, lock, or move a line.
+          </p>
+        )}
       </div>
       {liveTarget && (
         <AssistSheet
+          mode={assistMode}
+          onMode={onAssistMode}
           target={liveTarget}
           locked={assistLine?.locked ?? false}
           meter={meter}
-          onClose={() => setAssistTarget(null)}
+          onClose={() => {
+            sheetRef.current
+              ?.querySelector<HTMLButtonElement>('.word[aria-pressed="true"]')
+              ?.focus({ preventScroll: true });
+            setAssistTarget(null);
+          }}
           onReplace={(replacement, kind) => {
             const text = matchCase(liveTarget.word, replacement);
             const ok = run({
@@ -310,6 +343,7 @@ interface LineRowProps {
   number: number;
   isFirst: boolean;
   isLast: boolean;
+  focused: boolean;
   selected: boolean;
   editingCaret: number | null;
   menuOpen: boolean;
@@ -349,7 +383,7 @@ function LineRow(props: LineRowProps) {
   const endPress = () => clearTimeout(press.current);
 
   return (
-    <li data-line-id={line.id}>
+    <li data-line-id={line.id} aria-current={props.focused}>
       {label !== null && (
         <button type="button" className="section-chip" onClick={props.onToggleMenu}>
           <span className="visually-hidden">Section: </span>
@@ -445,8 +479,8 @@ function ReadLine({
         !line.locked &&
         (selected ? (
           <button type="button" className="edit-chip" onClick={() => onEdit(line.text.length)}>
-            <Icon name="edit" /> Edit
-            <span className="visually-hidden"> line {number}</span>
+            <Icon name="edit" />
+            <span className="visually-hidden">Edit line {number}</span>
           </button>
         ) : (
           <button

@@ -1,4 +1,6 @@
 const PATHS = {
+  expand: "M6 15l6-6 6 6",
+  collapse: "M6 9l6 6 6-6",
   play: "M7 5v14l12-7z",
   stop: "M7 7h10v10H7z",
   undo: "M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2",

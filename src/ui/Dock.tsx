@@ -78,14 +78,23 @@ export function Dock({
 
   return (
     <nav className="dock" aria-label="Workspace">
+      {state.tab === "lyrics" && (
+        <div className="playback-track" aria-hidden="true">
+          <span
+            style={{
+              transform: `scaleX(${playing.duration > 0 ? position / playing.duration : 0})`,
+            }}
+          />
+        </div>
+      )}
       <div className="transport">
         {playing.target === null ? (
-          <button type="button" onClick={play} disabled={!canPlayMix}>
+          <button type="button" className="play-control" onClick={play} disabled={!canPlayMix}>
             <Icon name="play" />
             <span className="visually-hidden">Play {nowPlayingLabel(playing, state)}</span>
           </button>
         ) : (
-          <button type="button" onClick={stop}>
+          <button type="button" className="play-control" onClick={stop}>
             <Icon name="stop" />
             <span className="visually-hidden">Stop</span>
           </button>
@@ -111,7 +120,9 @@ export function Dock({
           }}
         >
           <Icon name={recording ? "stop" : "mic"} />
-          {recording ? `Stop ${formatClock(recorder.elapsedMs / 1000)}` : "Record"}
+          <span className={state.tab === "lyrics" ? "visually-hidden" : undefined}>
+            {recording ? `Stop ${formatClock(recorder.elapsedMs / 1000)}` : "Record"}
+          </span>
         </button>
       </div>
       <div className="tabs" role="tablist" aria-label="Workspace sections">

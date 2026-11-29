@@ -1,4 +1,4 @@
-import type { SourceId, TakeId } from "../src/domain/ids";
+import type { JobId, SourceId, TakeId } from "../src/domain/ids";
 import { checkMixValues, type MixValueError } from "../src/domain/mix";
 import { err, ok, type Result } from "../src/domain/result";
 import { mutation } from "./_generated/server";
@@ -16,6 +16,14 @@ export const update = mutation({
     const project = await loadProject(ctx, projectId);
     const valueError = checkMixValues(mix);
     if (valueError !== null) return err(valueError);
+    for (const jobId of Object.keys(mix.songLanes ?? {})) {
+      const job = await ctx.db
+        .query("jobs")
+        .withIndex("by_job", (q) => q.eq("id", jobId as JobId))
+        .unique();
+      if (job?.state !== "succeeded" || job.projectId !== projectId)
+        return err({ kind: "invalid-song-lane", jobId });
+    }
     for (const take of mix.takes) {
       const source = await ctx.db
         .query("sources")

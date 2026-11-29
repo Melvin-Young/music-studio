@@ -1,4 +1,5 @@
-import type { BackingId, Db, SampleFrame, SourceId, TakeId, Tick } from "./ids.ts";
+import type { BackingId, Db, JobId, SampleFrame, SourceId, TakeId, Tick } from "./ids.ts";
+import type { SongLane } from "./MixArrangement.ts";
 
 /** A region of an audio source placed on the song timeline. */
 export interface Take {
@@ -11,6 +12,8 @@ export interface Take {
   trimEnd: SampleFrame;
   gainDb: Db;
   muted: boolean;
+  solo?: boolean;
+  vocalChain?: boolean;
 }
 
 export interface Mix {
@@ -18,9 +21,12 @@ export interface Mix {
   backingGainDb: Db;
   takes: Take[];
   limiter: boolean;
+  activeSong?: JobId | null;
+  songLanes?: Record<string, SongLane>;
 }
 
 export type MixValueError =
+  | { kind: "invalid-song-lane"; jobId: string }
   | { kind: "invalid-take-value"; takeId: TakeId; field: keyof Take }
   | {
       kind: "invalid-backing-gain";
@@ -36,7 +42,22 @@ const isGain = (n: number): boolean => Number.isFinite(n) && n >= MIN_GAIN_DB &&
 /** Rejects mixes that would make mixdown allocate nonsense (NaN, negative, or reversed ranges). */
 export function checkMixValues(mix: Mix): MixValueError | null {
   if (!isGain(mix.backingGainDb)) return { kind: "invalid-backing-gain" };
-  for (const take of mix.takes) {
+  if (mix.activeSong && !mix.songLanes?.[mix.activeSong])
+    return { kind: "invalid-song-lane", jobId: mix.activeSong };
+  for (const [jobId, lane] of Object.entries(mix.songLanes ?? {})) {
+    if (
+      !Number.isSafeInteger(lane.sampleRate) ||
+      lane.sampleRate <= 0 ||
+      !isFrame(lane.lengthFrames) ||
+      lane.take.trimEnd > lane.lengthFrames ||
+      lane.take.sourceId !== `song-${jobId}`
+    )
+      return { kind: "invalid-song-lane", jobId };
+  }
+  for (const take of [
+    ...mix.takes,
+    ...Object.values(mix.songLanes ?? {}).map((lane) => lane.take),
+  ]) {
     const bad = (field: keyof Take): MixValueError => ({
       kind: "invalid-take-value",
       takeId: take.id,

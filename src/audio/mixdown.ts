@@ -1,4 +1,5 @@
 import { type Db, db, dbToGain, ticksToSeconds } from "../domain/ids.ts";
+import { audible, hasSolo } from "../domain/MixArrangement.ts";
 import type { Take } from "../domain/mix.ts";
 import type { BackingSpec } from "./backings/spec.ts";
 import { limitInPlace } from "./limiter.ts";
@@ -76,12 +77,13 @@ export const mixdown = (input: MixdownInput): PcmBuffer => {
   const { sampleRate } = input;
   const bpm = input.backingSpec?.bpm ?? DEFAULT_BPM;
   const placements: Placement[] = [];
-  if (input.backing !== null) {
+  const solo = hasSolo(input.takes.map((t) => t.take));
+  if (input.backing !== null && !solo) {
     const gain = dbToGain(input.backingGainDb);
     placements.push(place(input.backing, 0, 0, frameCount(input.backing), gain, sampleRate));
   }
   for (const { take, pcm } of input.takes) {
-    if (take.muted) continue;
+    if (!audible(take, solo)) continue;
     const outStart = Math.round(ticksToSeconds(take.startTick, bpm) * sampleRate);
     placements.push(
       place(pcm, outStart, take.trimStart, take.trimEnd, dbToGain(take.gainDb), sampleRate),

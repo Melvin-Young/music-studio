@@ -75,6 +75,8 @@ export const vTake = v.object({
   trimEnd: vSampleFrame,
   gainDb: vDb,
   muted: v.boolean(),
+  solo: v.optional(v.boolean()),
+  vocalChain: v.optional(v.boolean()),
 });
 
 export const vMix = v.object({
@@ -82,6 +84,13 @@ export const vMix = v.object({
   backingGainDb: vDb,
   takes: v.array(vTake),
   limiter: v.boolean(),
+  activeSong: v.optional(v.union(vJobId, v.null())),
+  songLanes: v.optional(
+    v.record(
+      v.string(),
+      v.object({ take: vTake, sampleRate: v.number(), lengthFrames: vSampleFrame }),
+    ),
+  ),
 });
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;

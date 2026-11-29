@@ -3,6 +3,8 @@ import type { BackingId } from "../../domain/ids.ts";
 import type { Mix, Take } from "../../domain/mix.ts";
 import type { AudioRequest, AudioResponse, MixdownStage } from "../../workers/protocol.ts";
 
+import { prepareVocal } from "./MixVocal.ts";
+
 type Body<K extends AudioRequest["kind"]> = Omit<Extract<AudioRequest, { kind: K }>, "id">;
 
 interface Pending {
@@ -114,7 +116,8 @@ export async function exportMix(
   takes: { take: Take; pcm: PcmBuffer }[],
   onProgress: (stage: MixdownStage) => void,
 ): Promise<Rendered> {
-  const copies = takes.map(({ take, pcm }) => ({
+  const prepared = await Promise.all(takes.map(({ take, pcm }) => prepareVocal(take, pcm)));
+  const copies = prepared.map(({ take, pcm }) => ({
     take,
     pcm: { sampleRate: pcm.sampleRate, channels: pcm.channels.map((c) => c.slice()) },
   }));

@@ -17,6 +17,7 @@ import type { FrameRange } from "../../domain/sources.ts";
 import type { WorkspaceAudioSource } from "../data/repository.ts";
 import { renderBacking, renderPreview } from "./audioWorker.ts";
 import { prepareVocal } from "./MixVocal.ts";
+import { ensureAudioRunning, setPlaybackSession } from "./session.ts";
 import { decodeLargeWav } from "./sourcesDecode";
 
 /**
@@ -30,7 +31,6 @@ let context: AudioContext | null = null;
 /** Created on first use, which is always inside a tap, so browsers allow it to start. */
 export function audioContext(): AudioContext {
   context ??= new AudioContext();
-  if (context.state === "suspended") void context.resume();
   return context;
 }
 
@@ -201,6 +201,7 @@ function armEnd(seconds: number) {
 export function resetTransport() {
   generation++;
   silence();
+  setPlaybackSession(false);
   set(IDLE);
 }
 
@@ -228,9 +229,15 @@ async function begin(
   silence();
   set({ ...IDLE, cursor: from, target, loading: true });
   try {
+    setPlaybackSession(true);
     const ctx = audioContext();
+    await ensureAudioRunning(ctx);
+    if (mine !== generation) return;
     const start = await prepare(ctx);
     if (mine !== generation) return;
+    if (ctx.state !== "running") {
+      throw new Error("Audio was interrupted. Return to this tab and tap Play again.");
+    }
     const first = ctx.currentTime + SCHEDULE_AHEAD;
     const downbeat = first + (countIn ? countIn.beats * countIn.beatSeconds : 0);
     const duration = start(downbeat);
@@ -247,6 +254,7 @@ async function begin(
   } catch (error) {
     if (mine !== generation) return;
     silence();
+    setPlaybackSession(false);
     set({ ...IDLE, error: error instanceof Error ? error.message : String(error) });
   }
 }

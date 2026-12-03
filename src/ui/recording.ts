@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { waveformPeaks } from "../audio/sourcesWaveform";
 import { sampleFrame, type Tick } from "../domain/ids.ts";
 import { audioContext, decodeRecording } from "./audio/engine.ts";
+import { recordingAvailability, setCaptureSession } from "./audio/session.ts";
 import type { WorkspaceStore } from "./state/store.ts";
 
 export type RecorderStatus =
@@ -69,6 +70,7 @@ export function useRecorder(store: WorkspaceStore): Recorder {
   );
 
   const release = useCallback(() => {
+    setCaptureSession(false);
     const current = session.current;
     if (!current) return;
     cancelAnimationFrame(current.frame);
@@ -81,21 +83,36 @@ export function useRecorder(store: WorkspaceStore): Recorder {
   const start = useCallback(
     async (punch?: PunchOptions) => {
       if (session.current) return;
+      const unavailable = recordingAvailability(
+        window.isSecureContext,
+        typeof navigator.mediaDevices?.getUserMedia === "function",
+        typeof MediaRecorder === "function",
+      );
+      if (unavailable) {
+        punch?.onStop();
+        setStatus({ kind: "idle", error: unavailable });
+        return;
+      }
+      let pendingStream: MediaStream | undefined;
       setStatus({ kind: "starting" });
       try {
+        setCaptureSession(true);
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: punch
             ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
             : true,
         });
+        pendingStream = stream;
         if (punch?.signal.aborted) {
           for (const track of stream.getTracks()) track.stop();
+          release();
           setStatus({ kind: "idle", error: null });
           return;
         }
         const recorder = new MediaRecorder(stream);
         const chunks: Blob[] = [];
         session.current = { recorder, stream, frame: 0 };
+        pendingStream = undefined;
         if (punch) {
           await punch.countIn();
           punch.signal.throwIfAborted();
@@ -122,6 +139,8 @@ export function useRecorder(store: WorkspaceStore): Recorder {
         };
 
         const ctx = audioContext();
+        // Permission prompts may suspend the scope; metering is optional, capture is not.
+        if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 512;
         ctx.createMediaStreamSource(stream).connect(analyser);
@@ -139,6 +158,7 @@ export function useRecorder(store: WorkspaceStore): Recorder {
         setElapsed(0);
         setStatus({ kind: "recording", startedAt });
       } catch (error) {
+        for (const track of pendingStream?.getTracks() ?? []) track.stop();
         punch?.onStop();
         release();
         if (punch?.signal.aborted) {

@@ -98,6 +98,11 @@ export function createConvexRepository(pageOrigin: string): ProjectRepository {
       return stored === null ? null : toWorkspace(stored, reachable);
     },
 
+    onReachability(listener) {
+      listener(client.connectionState().isWebSocketConnected);
+      return client.subscribeToConnectionState((state) => listener(state.isWebSocketConnected));
+    },
+
     async commitLyricVersion(input): Promise<HeadResult> {
       const result = await client.mutation(api.lyrics.commit, input);
       if (result.ok) return { kind: "moved", headId: result.value.headId };

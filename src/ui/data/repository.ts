@@ -66,6 +66,9 @@ export interface ProjectRepository extends SingRepository {
 
   /** Calls `listener` with the fresh workspace after every change to the project; returns unsubscribe. */
   subscribe(projectId: ProjectId, listener: (workspace: ProjectWorkspace) => void): () => void;
+
+  /** Calls `listener` now and whenever the server becomes reachable or unreachable; returns unsubscribe. */
+  onReachability(listener: (reachable: boolean) => void): () => void;
 }
 
 export interface ProjectSummary {

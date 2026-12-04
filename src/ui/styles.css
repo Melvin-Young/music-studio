@@ -118,6 +118,13 @@ button.quiet {
   margin: 0;
 }
 
+.opening-notice {
+  position: fixed;
+  inset: calc(env(safe-area-inset-top) + 76px) 12px auto;
+  z-index: 20;
+  margin: 0;
+}
+
 .panel {
   flex: 1;
   min-height: 0;

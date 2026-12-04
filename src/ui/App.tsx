@@ -4,8 +4,11 @@ import { createHistory, fromText, headVersion } from "../domain/lyrics.ts";
 import type { ProjectRepository } from "./data/repository.ts";
 import { newId } from "./newId.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./state/store.ts";
+import { useServerReachable } from "./useServerReachable.ts";
 import { lastProjectId, readView, rememberProject } from "./viewMemory.ts";
 import { Workspace } from "./Workspace.tsx";
+
+const UNREACHABLE = "Can't reach your songs right now. It opens as soon as the connection is back.";
 
 /** Creates an empty song whose lyric history starts with one blank line. */
 export async function createSong(repo: ProjectRepository): Promise<ProjectId> {
@@ -20,18 +23,26 @@ export async function createSong(repo: ProjectRepository): Promise<ProjectId> {
 export function App({ repo }: { repo: ProjectRepository }) {
   const [store, setStore] = useState<WorkspaceStore | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  /** Title of the song being switched to; the current song stays usable meanwhile. */
+  const [opening, setOpening] = useState<string | null>(null);
   const current = useRef<WorkspaceStore | null>(null);
+  const latest = useRef(0);
   const booted = useRef(false);
+  const reachable = useServerReachable(repo);
 
   const open = useCallback(
-    async (requested: ProjectId | null) => {
+    async (requested: ProjectId | null, title: string | null = null) => {
+      // Only the most recent tap opens; an earlier one that resolves late is dropped.
+      const request = ++latest.current;
+      setOpening(title);
       try {
         let workspace = requested === null ? null : await repo.getProject(requested);
         if (workspace === null) {
-          const [latest] = await repo.listProjects();
-          const id = latest?.id ?? (await createSong(repo));
+          const [latestSong] = await repo.listProjects();
+          const id = latestSong?.id ?? (await createSong(repo));
           workspace = await repo.getProject(id);
         }
+        if (request !== latest.current) return;
         if (workspace === null) throw new Error("the song could not be opened");
         const projectId = workspace.project.id;
         rememberProject(projectId);
@@ -39,7 +50,10 @@ export function App({ repo }: { repo: ProjectRepository }) {
         current.current = createWorkspaceStore(repo, workspace, readView(projectId));
         setStore(current.current);
       } catch (error) {
-        setFailure(error instanceof Error ? error.message : String(error));
+        if (request === latest.current)
+          setFailure(error instanceof Error ? error.message : String(error));
+      } finally {
+        if (request === latest.current) setOpening(null);
       }
     },
     [repo],
@@ -62,17 +76,26 @@ export function App({ repo }: { repo: ProjectRepository }) {
   if (store === null) {
     return (
       <div className="boot" role="status">
-        Opening your song…
+        {reachable ? "Opening your song…" : UNREACHABLE}
       </div>
     );
   }
   return (
-    <Workspace
-      key={store.getState().projectId}
-      store={store}
-      repo={repo}
-      onOpenProject={(id) => void open(id)}
-      onNewSong={async () => open(await createSong(repo))}
-    />
+    <>
+      <Workspace
+        key={store.getState().projectId}
+        store={store}
+        repo={repo}
+        onOpenProject={(song) => void open(song.id, song.title)}
+        onNewSong={async () => open(await createSong(repo))}
+      />
+      {opening !== null && (
+        <div className="notice opening-notice" role="status">
+          <p>
+            Opening {opening}…{reachable ? "" : ` ${UNREACHABLE}`}
+          </p>
+        </div>
+      )}
+    </>
   );
 }

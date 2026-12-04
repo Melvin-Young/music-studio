@@ -267,6 +267,12 @@ dialog.switcher::backdrop {
   font-weight: 700;
 }
 
+.switcher-note {
+  margin: 4px 4px 8px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .workspace {
     background: var(--stage-base);

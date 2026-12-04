@@ -169,6 +169,11 @@ export function createMemoryRepository(
         .sort((a, b) => b.updatedAt - a.updatedAt);
     },
 
+    onReachability(listener) {
+      listener(true);
+      return () => {};
+    },
+
     async createProject({ title, initialVersion }) {
       if (initialVersion.parentId !== null) throw new Error("initial version has a parent");
       const id = mintId<ProjectId>();

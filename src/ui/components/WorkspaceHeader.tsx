@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { BACKINGS } from "../../audio/backings/catalog.ts";
-import type { ProjectId } from "../../domain/ids.ts";
 import type { ProjectRepository, ProjectSummary } from "../data/repository.ts";
 import type { WorkspaceStore } from "../state/store.ts";
 import type { SaveState, WorkspaceState } from "../state/workspace.ts";
+import { useServerReachable } from "../useServerReachable.ts";
 import { Icon } from "./Icon.tsx";
 
 const saveText = (save: SaveState): string => {
@@ -31,11 +31,13 @@ export function WorkspaceHeader({
   state: WorkspaceState;
   store: WorkspaceStore;
   repo: ProjectRepository;
-  onOpenProject: (id: ProjectId) => void;
+  onOpenProject: (song: Pick<ProjectSummary, "id" | "title">) => void;
   onNewSong: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  /** Null until the first list arrives, so loading never looks like having no songs. */
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const reachable = useServerReachable(repo);
   const dialog = useRef<HTMLDialogElement>(null);
 
   const backing = BACKINGS.find((b) => b.id === state.mix.backingId);
@@ -99,14 +101,14 @@ export function WorkspaceHeader({
           </button>
         </div>
         <ul>
-          {projects.map((p) => (
+          {(projects ?? []).map((p) => (
             <li key={p.id}>
               <button
                 type="button"
                 aria-current={p.id === state.projectId}
                 onClick={() => {
                   dialog.current?.close();
-                  if (p.id !== state.projectId) onOpenProject(p.id);
+                  if (p.id !== state.projectId) onOpenProject(p);
                 }}
               >
                 <span>{p.title}</span>
@@ -115,6 +117,17 @@ export function WorkspaceHeader({
             </li>
           ))}
         </ul>
+        {!reachable ? (
+          <p className="switcher-note" role="status">
+            Can't reach your songs right now. The list updates as soon as the connection is back.
+          </p>
+        ) : (
+          projects === null && (
+            <p className="switcher-note" role="status">
+              Loading your songs…
+            </p>
+          )
+        )}
         <button
           type="button"
           className="primary"

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { ProjectId, SourceId, TakeId } from "../domain/ids.ts";
+import type { SourceId, TakeId } from "../domain/ids.ts";
 import { playbackMix } from "../domain/MixArrangement.ts";
 import type { FrameRange, SourceRef } from "../domain/sources.ts";
 import { playSource, resetTransport, updateLiveMix } from "./audio/engine.ts";
@@ -7,7 +7,7 @@ import { Dock } from "./components/Dock.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { StageShell } from "./components/StageShell.tsx";
 import { WorkspaceHeader } from "./components/WorkspaceHeader.tsx";
-import type { ProjectRepository } from "./data/repository.ts";
+import type { ProjectRepository, ProjectSummary } from "./data/repository.ts";
 import { LyricsTab } from "./lyrics/LyricsTab.tsx";
 import { MixTab } from "./MixTab.tsx";
 import { useRecorder } from "./recording.ts";
@@ -23,7 +23,7 @@ import { type AssistMode, readView, writeView } from "./viewMemory.ts";
 export interface WorkspaceProps {
   store: WorkspaceStore;
   repo: ProjectRepository;
-  onOpenProject: (id: ProjectId) => void;
+  onOpenProject: (song: Pick<ProjectSummary, "id" | "title">) => void;
   onNewSong: () => void;
 }
 

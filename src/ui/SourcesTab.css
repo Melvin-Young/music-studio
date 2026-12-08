@@ -1,0 +1,125 @@
+.sources-panel .row {
+  flex-wrap: wrap;
+}
+.sources-panel .pill-button:active,
+.sources-panel .file-button:active {
+  transform: scale(0.97);
+}
+.sources-check {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  min-height: var(--tap);
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+.sources-check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--ink);
+}
+.sources-wave {
+  position: relative;
+  height: 3.5rem;
+  background: var(--control-glass);
+  border-radius: 0.75rem;
+}
+.sources-bars {
+  position: absolute;
+  inset: 0.55rem 0.55rem;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+}
+.sources-bars span {
+  flex: 1;
+  min-width: 0;
+  background: var(--inactive);
+  opacity: 0.32;
+  border-radius: 999px;
+}
+.sources-bars [data-selected="true"] {
+  background: var(--ink);
+  opacity: 0.9;
+}
+.sources-times {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  margin-top: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.sources-wave .sources-handle {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  pointer-events: none;
+}
+.sources-wave .sources-handle::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+.sources-wave .sources-handle::-moz-range-track,
+.sources-wave .sources-handle::-moz-range-progress {
+  height: 100%;
+  background: transparent;
+}
+.sources-wave .sources-handle::-webkit-slider-thumb {
+  pointer-events: auto;
+  width: 1rem;
+  height: 100%;
+  margin: 0;
+  border-radius: 0.45rem;
+  background: linear-gradient(to right, transparent 28%, var(--ink) 28% 72%, transparent 72%);
+}
+.sources-wave .sources-handle::-moz-range-thumb {
+  pointer-events: auto;
+  width: 1rem;
+  height: 100%;
+  border-radius: 0.45rem;
+  background: var(--ink);
+}
+.sources-handle:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--ink);
+}
+.sources-panel .sources-proposal {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sources-proposal li {
+  display: grid;
+  gap: 0.15rem;
+}
+.sources-proposal .meta {
+  font-size: 0.76rem;
+}
+.sources-link {
+  text-align: start;
+  background: transparent;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  padding: 0.2rem 0;
+  width: fit-content;
+}
+.sources-note-form {
+  display: grid;
+  gap: 0.5rem;
+}
+.sources-panel .source-note {
+  margin: 0;
+}
+.sources-panel .sources-status {
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sources-panel .pill-button:active,
+  .sources-panel .file-button:active {
+    transform: none;
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "creativity-biome",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b",
+    "lint": "node scripts/check-palette.mjs && biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run --passWithNoTests",
+    "e2e": "playwright test",
+    "convex:dev": "CONVEX_AGENT_MODE=anonymous convex dev",
+    "convex:once": "CONVEX_AGENT_MODE=anonymous convex dev --once",
+    "phone:serve": "tailscale serve --bg --https=8443 http://127.0.0.1:5173",
+    "phone:off": "tailscale serve --https=8443 off"
+  },
+  "dependencies": {
+    "cmu-pronouncing-dictionary": "^3.0.0",
+    "convex": "^1.51.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "@edge-runtime/vm": "^5.0.0",
+    "@playwright/test": "^1.65.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "convex-test": "^0.0.73",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

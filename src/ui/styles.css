@@ -1,0 +1,990 @@
+@import "./components/stage-shell.css";
+@import "./components/glass-controls.css";
+
+:root {
+  --background: #ffffff;
+  --surface: #ffffff;
+  --chrome: #f2f2f7;
+  --ink: #000000;
+  --ink-soft: rgba(60, 60, 67, 0.6);
+  --rule: rgba(60, 60, 67, 0.3);
+  --selection: #e5e5ea;
+  --record: #ff3b30;
+  --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --tap: 44px;
+  --radius: 12px;
+  color-scheme: light dark;
+  font-family: var(--ui-font);
+  color: var(--ink);
+  background: var(--background);
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #000000;
+    --surface: #1c1c1e;
+    --chrome: #2c2c2e;
+    --ink: #ffffff;
+    --ink-soft: rgba(235, 235, 245, 0.6);
+    --rule: rgba(235, 235, 245, 0.3);
+    --selection: #3a3a3c;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--chrome);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+:where(.line-menu) button {
+  background: var(--surface);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--ink);
+  color: var(--background);
+  font-weight: 600;
+}
+
+button.quiet {
+  background: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex: none;
+}
+
+.notice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 12px 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--chrome);
+  font-size: 0.9rem;
+}
+
+.notice p {
+  flex: 1;
+  margin: 0;
+}
+
+.opening-notice {
+  position: fixed;
+  inset: calc(env(safe-area-inset-top) + 76px) 12px auto;
+  z-index: 20;
+  margin: 0;
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 12px 24px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bottom-sheet h2 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  margin: 16px 4px 8px;
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  margin: 8px 4px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* Lyrics sheet: the hero. */
+.sheet-toolbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.sheet-toolbar .spacer {
+  flex: 1;
+}
+
+.lyric-sheet {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.section-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin: 14px 0 2px 48px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--chrome);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  border-radius: 10px;
+}
+
+.line-text {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 6px 6px;
+  border-radius: 8px;
+  font-size: 1.375rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.line-text textarea {
+  display: block;
+  width: 100%;
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  outline: none;
+}
+
+.line-text .placeholder {
+  color: var(--ink-soft);
+}
+
+.word {
+  display: inline;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  text-decoration: underline transparent;
+  position: relative;
+}
+
+/*
+ * The tap area grows to 44px tall without moving the text. On a wrapped line the next row's
+ * halo overlaps the bottom few pixels of the row above; the lyric line-height stays as designed.
+ */
+.word::after {
+  content: "";
+  position: absolute;
+  inset: calc((1lh - var(--tap)) / 2) -3px;
+}
+
+.word:hover {
+  text-decoration-color: var(--rule);
+}
+
+.word[aria-pressed="true"] {
+  background: var(--selection);
+  box-shadow: 0 0 0 2px var(--selection);
+}
+
+.line .quiet {
+  color: var(--ink-soft);
+  padding: 0;
+}
+
+.edit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 0 12px;
+  vertical-align: middle;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.edit-chip .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Quiet on purpose: provenance is there when asked for, not competing with the words. */
+.origin-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  min-width: 0;
+  margin-left: 6px;
+  padding: 2px 6px;
+  vertical-align: middle;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-soft);
+  opacity: 0.7;
+  position: relative;
+}
+
+.origin-mark::after {
+  content: "";
+  position: absolute;
+  inset: calc((24px - var(--tap)) / 2) -8px;
+}
+
+.origin-mark[aria-expanded="true"] {
+  opacity: 1;
+  color: var(--ink);
+  background: var(--selection);
+}
+
+.origin-mark .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.line-origin {
+  margin: 2px 0 8px 48px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: var(--chrome);
+}
+
+.sheet-hint {
+  margin-top: 0;
+}
+
+.line-menu {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+  margin: 4px 0 10px 48px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--chrome);
+}
+
+.line-menu input {
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+/* The assist sheet takes the bottom of the panel, above the dock; the lyrics keep scrolling above it. */
+.bottom-sheet {
+  flex: none;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: 10px 14px 16px;
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 0.08);
+}
+
+/* Word, line facts and the view switch stay put while rhymes or bars scroll under them. */
+.sheet-sticky {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  margin: -10px -14px 0;
+  padding: 10px 14px 12px;
+  background: var(--surface);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.line-facts {
+  margin: 0 0 8px;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  padding: 3px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--chrome);
+}
+
+.segmented button {
+  border: none;
+  background: transparent;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+.sheet-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+.stress {
+  letter-spacing: 0.15em;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  min-height: var(--tap);
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 1.02rem;
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--background);
+}
+
+.replace-bar {
+  position: sticky;
+  bottom: -16px;
+  display: flex;
+  gap: 8px;
+  padding: 10px 0;
+  background: var(--surface);
+}
+
+.replace-bar button.primary {
+  flex: 1;
+}
+
+.deliveries {
+  display: grid;
+  gap: 14px;
+}
+
+.delivery-name {
+  font-size: 0.85rem;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+
+.bar-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+  column-gap: 1px;
+  margin-bottom: 6px;
+}
+
+.bar-grid .beat-number {
+  grid-row: 1;
+  padding-left: 2px;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.bar-grid .rest,
+.bar-grid .syl {
+  grid-row: 2;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.bar-grid .rest {
+  background: var(--chrome);
+  opacity: 0.6;
+}
+
+.bar-grid .rest.beat {
+  opacity: 1;
+}
+
+.bar-grid .syl {
+  background: var(--selection);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.bar-grid .syl.stressed {
+  background: var(--ink);
+}
+
+.bar-grid .word-label {
+  grid-row: 3;
+  padding: 3px 2px 0;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.content-panel {
+  padding: 1.5rem clamp(1rem, 5vw, 2rem) 1.25rem;
+  overscroll-behavior: contain;
+}
+
+.content-panel > .hint {
+  margin: 0;
+  max-width: 44ch;
+  line-height: 1.5;
+}
+
+.card-form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.card-form .hint {
+  margin: 0;
+}
+
+.card-form .pill-button {
+  justify-self: start;
+}
+
+.unconnected {
+  border-radius: 0.85rem;
+  padding: 0.7rem;
+  background: var(--control-glass);
+}
+
+.unconnected p {
+  margin: 0 0 0.6rem;
+}
+
+.file-button {
+  position: relative;
+  cursor: pointer;
+}
+
+.source-note {
+  white-space: pre-wrap;
+}
+
+.nudge-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.nudge-row .pill-button {
+  width: 100%;
+  padding-inline: 0.2rem;
+}
+
+.in-use {
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+}
+
+.level output {
+  min-width: 4.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+
+.position {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  min-width: 4em;
+}
+
+.meter-bar {
+  min-width: 4ch;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--selection);
+  overflow: hidden;
+  flex: 1;
+}
+
+.meter-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 60ms linear;
+}
+
+.file-button:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.file-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+textarea.note,
+input.text-field {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 10px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+textarea.note::placeholder,
+input.text-field::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+audio {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.add-to-mix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.add-to-mix .meta {
+  flex: 1 1 12em;
+}
+
+.export-status {
+  flex: 1 1 10rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.export-status[data-kind="done"],
+.export-status[data-kind="failed"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.boot {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--ink-soft);
+}
+
+@media (min-width: 721px) {
+  body {
+    background: var(--chrome);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottom-sheet {
+    animation: none;
+  }
+
+  .meter-bar > span {
+    transition: none;
+  }
+}
+
+.lyrics-panel .sheet-toolbar button {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  padding: 0;
+  border-radius: 50%;
+  background: var(--glass);
+}
+
+.lyrics-panel {
+  padding: clamp(1.15rem, 5vh, 3.1rem) clamp(1.1rem, 5vw, 2.25rem) 1.1rem;
+  overscroll-behavior: contain;
+}
+.sheet-toolbar {
+  margin-bottom: clamp(1.1rem, 3.5vh, 2.3rem);
+}
+.section-header h2 {
+  margin: 0 0.55rem 0 0;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 730;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.section-header .meta {
+  font-size: 0.78rem;
+}
+.sheet-toolbar .icon {
+  width: 1.03rem;
+  height: 1.03rem;
+}
+.lyric-sheet {
+  display: grid;
+  gap: 1rem;
+}
+.lyric-sheet > li {
+  scroll-margin-block: 1rem;
+}
+.lyrics-panel .line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tap) var(--tap);
+  align-items: center;
+  gap: 0;
+  background: transparent;
+}
+.lyrics-panel .line-text {
+  grid-column: 1;
+  grid-row: 1;
+  padding: 0.2rem 0;
+  color: var(--inactive);
+  font-size: clamp(1.5rem, 6.5vw, 2.1rem);
+  line-height: 1.14;
+  font-weight: 590;
+  letter-spacing: -0.04em;
+  transition: color 160ms ease;
+  background: transparent;
+}
+.line-text .word,
+.line-text textarea {
+  letter-spacing: inherit;
+}
+.lyric-sheet [aria-current="true"] .line-text {
+  color: var(--ink);
+  font-weight: 750;
+  font-size: clamp(2rem, 8.4vw, 2.9rem);
+}
+:where(.lyrics-panel) .line > .quiet {
+  display: grid;
+  place-items: center;
+}
+:where(.lyrics-panel .line) > .quiet .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.lyrics-panel .line > .quiet[aria-pressed="true"] {
+  color: var(--ink);
+}
+.lyric-sheet .section-chip {
+  margin: 0;
+}
+.lyric-sheet .line-menu,
+.lyric-sheet .line-origin {
+  margin-left: 0;
+}
+.edit-chip,
+.origin-mark {
+  color: var(--ink-soft);
+}
+.edit-chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.8rem;
+  min-height: 1.8rem;
+  padding: 0;
+  background: transparent;
+}
+.edit-tail {
+  min-width: 0.45rem;
+  min-height: 1em;
+}
+.lyrics-panel > button.quiet {
+  margin-top: 1rem;
+  padding: 0;
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+.lyrics-panel > button.quiet::before {
+  content: "+" / "";
+  margin-right: 0.4rem;
+}
+.sheet-hint {
+  margin: 0.2rem 0 0;
+  font-size: 0.77rem;
+  max-width: 34ch;
+  line-height: 1.45;
+}
+
+.inline-assist,
+.rhyme-dialog {
+  color: var(--ink);
+  box-shadow: 0 -0.5rem 2rem rgb(0 0 0 / 0.13);
+}
+.inline-assist {
+  margin: 0.3rem 0.8rem 0;
+  padding: 0.4rem 0.8rem 0.7rem;
+  max-height: 36dvh;
+  border-radius: 1.25rem;
+  background: var(--glass);
+  backdrop-filter: blur(24px);
+}
+.inline-assist .sheet-sticky {
+  position: static;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+.sheet-head .quiet,
+.mode-toggle {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0;
+}
+.mode-toggle {
+  gap: 0.25rem;
+  padding-inline: 0.65rem;
+  border-radius: 2rem;
+  background: transparent;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.mode-toggle .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.inline-assist .sheet-head h2 {
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.inline-assist .sheet-head {
+  gap: 0;
+}
+.inline-assist .line-facts {
+  display: inline-flex;
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+.inline-assist .line-facts .stress,
+.inline-assist .line-facts .meta {
+  display: none;
+}
+.inline-assist .segmented {
+  display: inline-flex;
+  margin-left: 0.45rem;
+  padding: 0;
+  background: transparent;
+}
+.inline-assist .segmented button {
+  padding: 0 0.55rem;
+  font-size: 0.78rem;
+}
+.inline-assist .segmented button[aria-pressed="true"] {
+  box-shadow: none;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.3rem;
+}
+.inline-assist .rhyme-groups {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.inline-assist .rhyme-groups > div {
+  flex: none;
+}
+.inline-assist .rhyme-groups h2 {
+  font-size: 0.63rem;
+  margin: 0.2rem 0.3rem 0.35rem;
+}
+.inline-assist .chips {
+  flex-wrap: nowrap;
+}
+.rhyme-dialog {
+  inset: auto 0 0;
+  margin: 0 auto;
+  width: min(100%, 720px);
+  max-width: 100%;
+  height: min(69dvh, 42rem);
+  max-height: 90dvh;
+  padding: 0 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+  border: none;
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: var(--surface);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rhyme-dialog::backdrop {
+  background: rgb(0 0 0 / calc(0.42 * var(--reveal, 1)));
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.sheet-grip {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 1.85rem;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.sheet-grip:active {
+  cursor: grabbing;
+}
+.sheet-grip span {
+  width: 2.5rem;
+  height: 0.3rem;
+  border-radius: 1rem;
+  background: var(--inactive);
+}
+.rhyme-dialog .sheet-sticky {
+  top: 1.85rem;
+  margin: 0 -1.25rem;
+  padding: 0 1.25rem 0.8rem;
+}
+.rhyme-dialog .sheet-head h2 {
+  font-size: 1.35rem;
+  letter-spacing: -0.04em;
+}
+.rhyme-dialog .rhyme-groups h2 {
+  font-size: 0.73rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin: 1.25rem 0 0.45rem;
+}
+.rhyme-dialog .line-facts {
+  font-size: 0.85rem;
+}
+.rhyme-dialog .replace-bar,
+.inline-assist .replace-bar {
+  bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rhyme-dialog {
+    transform: none;
+    opacity: var(--reveal, 1);
+  }
+  .inline-assist {
+    animation: rail-appear 140ms ease-out;
+  }
+}
+@keyframes rail-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .inline-assist {
+    backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .lyric-sheet [aria-current="true"] {
+    box-shadow: inset 0.22rem 0 var(--ink);
+    padding-left: 0.65rem;
+  }
+  .inline-assist,
+  .rhyme-dialog {
+    outline: 2px solid var(--ink);
+  }
+}

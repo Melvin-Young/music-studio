@@ -1,0 +1,328 @@
+{
+  "baselineRevision": "7acf7f8",
+  "definition": "NOTICE.md; src/prosody/vocabulary.ts; deterministic lexical membership plus independent phonetic support, not human taste ratings",
+  "fixtureSha256": "90a5637565075d43da532b9aae8bab661fcddbd663fc67d6d532b8efbd204acc",
+  "vocabularySha256": "d5900d8713dc42bb267d349402747748a8f2b9f1e01ac1dc5d10dd17e9072d5f",
+  "counts": {
+    "before": [
+      {
+        "kind": "perfect",
+        "slots": 1287,
+        "junk": 364,
+        "junkFirst": 70,
+        "nonempty": 180,
+        "rate": 0.2828282828282828
+      },
+      {
+        "kind": "slant",
+        "slots": 1600,
+        "junk": 533,
+        "junkFirst": 85,
+        "nonempty": 200,
+        "rate": 0.333125
+      },
+      {
+        "kind": "multisyllabic",
+        "slots": 832,
+        "junk": 114,
+        "junkFirst": 23,
+        "nonempty": 104,
+        "rate": 0.13701923076923078
+      },
+      {
+        "kind": "assonance",
+        "slots": 1600,
+        "junk": 591,
+        "junkFirst": 115,
+        "nonempty": 200,
+        "rate": 0.369375
+      },
+      {
+        "kind": "consonance",
+        "slots": 1396,
+        "junk": 683,
+        "junkFirst": 111,
+        "nonempty": 177,
+        "rate": 0.4892550143266476
+      }
+    ],
+    "after": [
+      {
+        "kind": "perfect",
+        "slots": 1175,
+        "junk": 0,
+        "junkFirst": 0,
+        "nonempty": 174,
+        "rate": 0
+      },
+      {
+        "kind": "slant",
+        "slots": 1598,
+        "junk": 0,
+        "junkFirst": 0,
+        "nonempty": 200,
+        "rate": 0
+      },
+      {
+        "kind": "multisyllabic",
+        "slots": 832,
+        "junk": 0,
+        "junkFirst": 0,
+        "nonempty": 104,
+        "rate": 0
+      },
+      {
+        "kind": "assonance",
+        "slots": 1600,
+        "junk": 0,
+        "junkFirst": 0,
+        "nonempty": 200,
+        "rate": 0
+      },
+      {
+        "kind": "consonance",
+        "slots": 1356,
+        "junk": 0,
+        "junkFirst": 0,
+        "nonempty": 177,
+        "rate": 0
+      }
+    ]
+  },
+  "examples": {
+    "me": {
+      "before": {
+        "perfect": ["the", "be", "he", "we", "she", "see", "three", "de"],
+        "slant": ["to", "des", "pih", "kpmg", "these", "between", "each", "here"],
+        "multisyllabic": [],
+        "assonance": ["these", "each", "here", "need", "means", "least", "seen", "real"],
+        "consonance": []
+      },
+      "after": {
+        "perfect": ["see", "three", "free", "sea", "degree", "key", "tree", "agree"],
+        "slant": ["means", "seen", "real", "field", "increase", "mean", "read", "seems"],
+        "multisyllabic": [],
+        "assonance": ["means", "seen", "real", "field", "mean", "read", "seems", "keep"],
+        "consonance": []
+      }
+    },
+    "night": {
+      "before": {
+        "perfect": ["right", "might", "white", "light", "quite", "site", "write", "despite"],
+        "slant": ["side", "provide", "outside", "applied", "wide", "tried", "inside", "died"],
+        "multisyllabic": [],
+        "assonance": ["by", "i", "time", "my", "like", "life", "while", "high"],
+        "consonance": ["that", "it", "not", "at", "but", "what", "about", "out"]
+      },
+      "after": {
+        "perfect": ["right", "white", "light", "site", "write", "fight", "sight", "height"],
+        "slant": ["side", "provide", "applied", "wide", "tried", "guide", "replied", "decide"],
+        "multisyllabic": [],
+        "assonance": ["time", "like", "life", "high", "find", "times", "line", "child"],
+        "consonance": ["state", "great", "get", "water", "data", "set", "later", "thought"]
+      }
+    },
+    "fire": {
+      "before": {
+        "perfect": ["higher", "entire", "require", "desire", "prior", "wire", "acquire", "buyer"],
+        "slant": ["are", "our", "while", "far", "required", "r", "style", "car"],
+        "multisyllabic": [
+          "either",
+          "higher",
+          "entire",
+          "neither",
+          "require",
+          "desire",
+          "prior",
+          "writer"
+        ],
+        "assonance": ["by", "i", "time", "my", "like", "life", "while", "right"],
+        "consonance": ["for", "are", "or", "their", "there", "more", "your", "our"]
+      },
+      "after": {
+        "perfect": ["higher", "entire", "require", "desire", "prior", "wire", "acquire", "buyer"],
+        "slant": ["far", "required", "style", "car", "file", "requires", "trial", "bar"],
+        "multisyllabic": [
+          "higher",
+          "entire",
+          "require",
+          "desire",
+          "prior",
+          "writer",
+          "empire",
+          "minor"
+        ],
+        "assonance": ["time", "like", "life", "right", "high", "find", "times", "line"],
+        "consonance": ["year", "war", "far", "four", "area", "theory", "care", "air"]
+      }
+    },
+    "heart": {
+      "before": {
+        "perfect": ["part", "art", "start", "apart", "chart", "smart", "cart", "descartes"],
+        "slant": ["hard", "regard", "card", "guard", "yard", "bernard", "disregard", "barred"],
+        "multisyllabic": [],
+        "assonance": ["was", "on", "not", "are", "our", "large", "god", "law"],
+        "consonance": [
+          "court",
+          "support",
+          "short",
+          "report",
+          "security",
+          "authority",
+          "spirit",
+          "majority"
+        ]
+      },
+      "after": {
+        "perfect": ["part", "art", "start", "apart", "chart", "smart", "cart", "depart"],
+        "slant": ["hard", "regard", "card", "guard", "yard", "bernard", "disregard", "barred"],
+        "multisyllabic": [],
+        "assonance": ["large", "god", "law", "far", "want", "john", "got", "non"],
+        "consonance": [
+          "court",
+          "support",
+          "short",
+          "report",
+          "security",
+          "authority",
+          "spirit",
+          "majority"
+        ]
+      }
+    },
+    "radio": {
+      "before": {
+        "perfect": ["pappadio"],
+        "slant": [
+          "radios",
+          "medio",
+          "radioed",
+          "difabio",
+          "radio's",
+          "domenico",
+          "ratio",
+          "ratios"
+        ],
+        "multisyllabic": ["ratio", "apo", "domenico", "cabo", "palacio", "hbo", "octavio", "paleo"],
+        "assonance": [
+          "ratio",
+          "tokyo",
+          "studio",
+          "ratios",
+          "portfolio",
+          "audio",
+          "embryo",
+          "embryos"
+        ],
+        "consonance": ["had", "would", "could", "should", "did", "said", "good", "god"]
+      },
+      "after": {
+        "perfect": [],
+        "slant": ["radios", "medio", "radioed", "ratio", "ratios", "fellatio"],
+        "multisyllabic": ["ratio", "espino", "fellatio", "zero", "negro", "video", "hero", "amino"],
+        "assonance": [
+          "ratio",
+          "tokyo",
+          "studio",
+          "ratios",
+          "portfolio",
+          "audio",
+          "embryo",
+          "embryos"
+        ],
+        "consonance": ["said", "good", "god", "study", "body", "side", "head", "word"]
+      }
+    },
+    "morning": {
+      "before": {
+        "perfect": ["warning", "corning", "adorning", "horning", "forewarning"],
+        "slant": [
+          "forming",
+          "performing",
+          "transforming",
+          "warming",
+          "informing",
+          "reforming",
+          "conforming",
+          "swarming"
+        ],
+        "multisyllabic": [
+          "according",
+          "talking",
+          "drawing",
+          "calling",
+          "walking",
+          "offering",
+          "recording",
+          "supporting"
+        ],
+        "assonance": [
+          "according",
+          "office",
+          "wanted",
+          "forces",
+          "reported",
+          "causes",
+          "forest",
+          "talking"
+        ],
+        "consonance": [
+          "ironing",
+          "garnering",
+          "relearning",
+          "mourning",
+          "cornering",
+          "hornung",
+          "goodmorning"
+        ]
+      },
+      "after": {
+        "perfect": ["warning", "corning", "adorning", "horning", "forewarning"],
+        "slant": [
+          "forming",
+          "performing",
+          "transforming",
+          "warming",
+          "informing",
+          "reforming",
+          "conforming",
+          "swarming"
+        ],
+        "multisyllabic": [
+          "according",
+          "talking",
+          "drawing",
+          "calling",
+          "walking",
+          "offering",
+          "recording",
+          "supporting"
+        ],
+        "assonance": [
+          "according",
+          "office",
+          "wanted",
+          "forces",
+          "reported",
+          "causes",
+          "forest",
+          "talking"
+        ],
+        "consonance": ["ironing", "garnering", "relearning", "mourning", "cornering"]
+      }
+    }
+  },
+  "validation": {
+    "typecheck": "pnpm typecheck: passed",
+    "tests": "pnpm test --reporter=verbose --silent=false: 14 files, 150 tests passed",
+    "scopedLint": "pnpm exec biome check src/prosody: passed",
+    "repositoryLint": {
+      "status": "failed, pre-existing, coordinator confirmed another worker owns public/taste/**",
+      "failures": [
+        "public/taste/index.html:52:5 lint/a11y/useButtonType: Provide an explicit type attribute for the button element.",
+        "public/taste/index.html:71:37 lint/suspicious/useIterableCallbackReturn: This callback passed to forEach() iterable method should not return a value."
+      ],
+      "summary": "Found 2 errors. Found 7 warnings. [ELIFECYCLE] Command failed with exit code 1."
+    }
+  }
+}

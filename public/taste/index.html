@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Compare directions</title>
+<style>
+  :root { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; color: #f5f5f7; background: #0b0b0d; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-style: normal; }
+  button, textarea { font: inherit; color: inherit; border: 0; }
+  button { cursor: pointer; background: none; -webkit-tap-highlight-color: transparent; transition: transform 120ms ease-out, background-color 200ms ease; }
+  button:active { transform: scale(0.96); }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  main { padding: max(env(safe-area-inset-top), 24px) 20px 60px; max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; }
+  .lede { font-size: 17px; color: #a1a1a6; margin: 6px 0 24px; max-width: 60ch; line-height: 1.4; }
+  .seg { display: none; gap: 4px; padding: 4px; border-radius: 22px; background: #1c1c1e; margin-bottom: 16px; }
+  .seg button { flex: 1; height: 40px; border-radius: 18px; font-weight: 600; color: #a1a1a6; }
+  .seg button.on { background: #3a3a3c; color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .col { display: flex; flex-direction: column; gap: 14px; }
+  .label { font-size: 22px; font-weight: 700; }
+  .phone { aspect-ratio: 393 / 852; width: 100%; border-radius: 40px; overflow: hidden; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,0.6); }
+  .phone iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .open { font-size: 15px; color: #a1a1a6; text-decoration: none; }
+  .verdict { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { min-height: 40px; padding: 0 14px; border-radius: 20px; background: #1c1c1e; font-size: 15px; font-weight: 600; }
+  .chip.on { background: #f5f5f7; color: #0b0b0d; }
+  textarea { width: 100%; min-height: 64px; padding: 12px 14px; border-radius: 16px; background: #1c1c1e; font-size: 16px; resize: vertical; }
+  .overall { margin-top: 36px; display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
+  .overall h2 { font-size: 22px; font-weight: 700; }
+  .send { align-self: flex-start; height: 50px; padding: 0 26px; border-radius: 25px; background: #f5f5f7; color: #0b0b0d; font-size: 17px; font-weight: 700; }
+  .status { font-size: 15px; color: #a1a1a6; min-height: 20px; }
+  @media (max-width: 900px) {
+    .seg { display: flex; }
+    .grid { grid-template-columns: 1fr; }
+    .col:not(.shown) { display: none; }
+    .phone { max-width: 420px; margin: 0 auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Three directions</h1>
+  <p class="lede">Same song, same four lines. Tap a word for rhymes, swap one in, lock a line, press play or record. React to each, pick any mix, then send.</p>
+  <div class="seg" role="tablist"></div>
+  <div class="grid"></div>
+  <section class="overall">
+    <h2>Overall</h2>
+    <div class="verdict" data-overall></div>
+    <textarea id="notes" placeholder="Anything: what to steal from which, what feels wrong, a reference you like…"></textarea>
+    <button type="button" class="send" id="send">Send reactions</button>
+    <div class="status" id="status" role="status"></div>
+  </section>
+</main>
+<script type="module">
+const DIRS = ["a", "b", "c"];
+const REASONS = ["Love it", "Close", "Not it", "Background", "Type", "Layout", "Rhyme panel", "Controls", "Too busy", "Too plain", "Hard to read"];
+const OVERALL = ["A", "B", "C", "Mix of these", "None — try other directions"];
+const reactions = Object.fromEntries(DIRS.map((d) => [d, { chips: [], text: "" }]));
+const overall = { chips: [], text: "" };
+const actions = [];
+window.addEventListener("message", (e) => { if (e.data?.taste) actions.push(e.data.taste); });
+
+const seg = document.querySelector(".seg"), grid = document.querySelector(".grid");
+let shown = "a";
+const chipRow = (list, sel, key) => list.map((c) => `<button class="chip${sel.includes(c) ? " on" : ""}" data-key="${key}" data-chip="${c}" aria-pressed="${sel.includes(c)}">${c}</button>`).join("");
+
+function render() {
+  seg.innerHTML = DIRS.map((d) => `<button class="${shown === d ? "on" : ""}" data-show="${d}">${d.toUpperCase()}</button>`).join("");
+  document.querySelectorAll(".col").forEach((c) => { c.classList.toggle("shown", c.dataset.dir === shown); });
+  for (const d of DIRS) document.querySelector(`[data-verdict="${d}"]`).innerHTML = chipRow(REASONS, reactions[d].chips, d);
+  document.querySelector("[data-overall]").innerHTML = chipRow(OVERALL, overall.chips, "overall");
+}
+grid.innerHTML = DIRS.map((d) => `<div class="col" data-dir="${d}">
+  <div class="label">${d.toUpperCase()}</div>
+  <div class="phone"><iframe src="direction.html?v=${d}" title="Direction ${d.toUpperCase()}"></iframe></div>
+  <a class="open" href="direction.html?v=${d}" target="_blank">Open full screen ›</a>
+  <div class="verdict" data-verdict="${d}"></div>
+  <textarea data-text="${d}" placeholder="Your words on ${d.toUpperCase()} (optional)"></textarea></div>`).join("");
+render();
+
+document.body.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.show) { shown = b.dataset.show; render(); return; }
+  if (b.dataset.chip) {
+    const target = b.dataset.key === "overall" ? overall : reactions[b.dataset.key];
+    const i = target.chips.indexOf(b.dataset.chip);
+    i >= 0 ? target.chips.splice(i, 1) : target.chips.push(b.dataset.chip);
+    render();
+  }
+});
+document.body.addEventListener("input", (e) => {
+  if (e.target.dataset.text) reactions[e.target.dataset.text].text = e.target.value;
+  if (e.target.id === "notes") overall.text = e.target.value;
+});
+document.getElementById("send").addEventListener("click", async () => {
+  const status = document.getElementById("status");
+  const payload = { at: new Date().toISOString(), task: "phone lyrics workspace, round 1", reactions, overall, actions: actions.slice(-200), viewport: `${innerWidth}x${innerHeight}` };
+  localStorage.setItem("taste-reactions", JSON.stringify(payload));
+  try {
+    const res = await fetch("/__taste", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    status.textContent = "Sent. Saved to the taste log.";
+  } catch (error) {
+    status.textContent = `Couldn't reach the log (${error.message}). Kept on this device; reply in chat instead.`;
+  }
+});
+</script>
+</body>
+</html>
